@@ -1,9 +1,9 @@
 #pragma once
 
-#include "Aggregation.hpp"
+#include "../Aggregation.hpp"
 #include "Combinatorics.hpp"
-#include "MathConstants.hpp"
-#include "Selection.hpp"
+#include "../MathConstants.hpp"
+#include "../Selection.hpp"
 
 namespace Algorithms::Statistics {
 

@@ -1,10 +1,10 @@
 #pragma once
 
-#include "../Structures/Addable.hpp"
-#include "../Structures/Comparable.hpp"
-#include "../Structures/Multipliable.hpp"
-#include "../Structures/Iterator.hpp"
-#include "unroll.hpp"
+#include "../../Structures/Addable.hpp"
+#include "../../Structures/Comparable.hpp"
+#include "../../Structures/Multipliable.hpp"
+#include "../../Structures/Iterator.hpp"
+#include "../unroll.hpp"
 
 namespace Algorithms::Aggregation {
 

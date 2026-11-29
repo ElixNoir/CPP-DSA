@@ -1,8 +1,8 @@
 #pragma once
 
 #include "Bitwise.hpp"
-#include "../Structures/Hashable.hpp"
-#include "../Utilities/Traits.hpp"
+#include "../../Structures/Hashable.hpp"
+#include "../../Utilities/Traits.hpp"
 
 #include <bit>
 #include <cstdint>

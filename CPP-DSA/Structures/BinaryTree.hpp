@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../Algorithms/Aggregation.hpp"
+#include "../Algorithms/Math/Aggregation.hpp"
 #include "Collection.hpp"
 
 namespace DSA {

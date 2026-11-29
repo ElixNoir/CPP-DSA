@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-#include "compare.hpp"
+#include "../compare.hpp"
 
 namespace Algorithms::Sorting {
 

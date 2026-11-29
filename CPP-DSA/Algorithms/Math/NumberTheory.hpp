@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Math.hpp"
-#include "swap.hpp"
+#include "../Memory/swap.hpp"
 
 #include <bit>
 

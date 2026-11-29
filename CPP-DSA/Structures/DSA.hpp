@@ -1,7 +1,7 @@
 #pragma once
 
-#include "../Algorithms/Math.hpp"
-#include "../Algorithms/Memory.hpp"
+#include "../Algorithms/Math/Math.hpp"
+#include "../Algorithms/Memory/Memory.hpp"
 
 namespace DSA {
 

@@ -1,9 +1,9 @@
 #pragma once
 
 #include "Math.hpp"
-#include "../Structures/Comparable.hpp"
+#include "../../Structures/Comparable.hpp"
 #include "MathConstants.hpp"
-#include "Memory.hpp"
+#include "../Memory.hpp"
 
 namespace Algorithms::Combinatorics {
 

@@ -1,10 +1,10 @@
 #pragma once
 
-#include "../Algorithms/Aggregation.hpp"
+#include "../Algorithms/Math/Aggregation.hpp"
 #include "Bitset.hpp"
 #include "Collection.hpp"
-#include "../Algorithms/hash.hpp"
-#include "../Algorithms/Math.hpp"
+#include "../Algorithms/Memory/hash.hpp"
+#include "../Algorithms/Math/Math.hpp"
 
 namespace DSA {
 

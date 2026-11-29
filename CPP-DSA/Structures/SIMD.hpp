@@ -1,8 +1,8 @@
 #pragma once
 
-#include "../Algorithms/Bitwise.hpp"
-#include "../Algorithms/hash.hpp"
-#include "../Algorithms/Math.hpp"
+#include "../Algorithms/Memory/Bitwise.hpp"
+#include "../Algorithms/Memory/hash.hpp"
+#include "../Algorithms/Math/Math.hpp"
 
 #include <array>
 #include <iostream>

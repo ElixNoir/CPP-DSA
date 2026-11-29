@@ -1,7 +1,7 @@
 #pragma once
 
 #include "../compare.hpp"
-#include "../swap.hpp"
+#include "../Memory/swap.hpp"
 
 namespace Algorithms::Sorting {
 

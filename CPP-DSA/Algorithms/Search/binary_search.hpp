@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../Structures/Comparable.hpp"
+#include "../../Structures/Comparable.hpp"
 
 
 namespace Algorithms::Search {

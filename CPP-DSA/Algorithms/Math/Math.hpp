@@ -1,8 +1,8 @@
 #pragma once
 
 #include "MathConstants.hpp"
-#include "../Structures/Multipliable.hpp"
-#include "../Utilities/Traits.hpp"
+#include "../../Structures/Multipliable.hpp"
+#include "../../Utilities/Traits.hpp"
 
 #include <cmath>
 #include <concepts>

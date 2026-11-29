@@ -2,7 +2,7 @@
 
 #include "Bitset.hpp"
 #include "Container.hpp"
-#include "../Algorithms/hash.hpp"
+#include "../Algorithms/Memory/hash.hpp"
 #include "../Algorithms/Hashes.hpp"
 #include "Iterator.hpp"
 #include "KeyValuePair.hpp"

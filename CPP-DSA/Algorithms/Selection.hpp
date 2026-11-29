@@ -2,7 +2,7 @@
 
 #include "../Structures/Comparable.hpp"
 #include "random.hpp"
-#include "swap.hpp"
+#include "Memory/swap.hpp"
 
 namespace Algorithms::Selection {
 

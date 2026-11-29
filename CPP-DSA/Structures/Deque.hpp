@@ -1,8 +1,8 @@
 #pragma once
 
-#include "../Algorithms/Aggregation.hpp"
+#include "../Algorithms/Math/Aggregation.hpp"
 #include "Collection.hpp"
-#include "../Algorithms/Math.hpp"
+#include "../Algorithms/Math/Math.hpp"
 
 namespace DSA {
 

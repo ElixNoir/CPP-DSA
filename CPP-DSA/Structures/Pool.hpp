@@ -1,8 +1,8 @@
 #pragma once
 
 #include "Bitset.hpp"
-#include "../Algorithms/heap_sort.hpp"
-#include "../Algorithms/Math.hpp"
+#include "../Algorithms/Sorting/heap_sort.hpp"
+#include "../Algorithms/Math/Math.hpp"
 #include "../Stack.hpp"
 
 namespace DSA {

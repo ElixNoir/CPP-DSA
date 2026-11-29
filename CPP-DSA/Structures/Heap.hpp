@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Collection.hpp"
-#include "../Algorithms/swap.hpp"
+#include "../Algorithms/Memory/swap.hpp"
 
 #include <bit>
 #include <iostream>

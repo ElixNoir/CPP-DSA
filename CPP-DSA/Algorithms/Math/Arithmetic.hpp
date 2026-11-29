@@ -1,6 +1,6 @@
 #pragma once
 
-#include "MathConstants.hpp"
+#include "../MathConstants.hpp"
 
 #include <concepts>
 

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../Algorithms/Math.hpp"
+#include "../Algorithms/Math/Math.hpp"
 
 #include <concepts>
 #include <iostream>

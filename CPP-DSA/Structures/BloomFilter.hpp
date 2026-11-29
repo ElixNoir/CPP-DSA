@@ -2,7 +2,7 @@
 
 #include "Bitmask.hpp"
 #include "Collection.hpp"
-#include "../Algorithms/hash.hpp"
+#include "../Algorithms/Memory/hash.hpp"
 
 namespace DSA {
 

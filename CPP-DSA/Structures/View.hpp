@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../Algorithms/hash.hpp"
+#include "../Algorithms/Memory/hash.hpp"
 
 namespace DSA {
 
