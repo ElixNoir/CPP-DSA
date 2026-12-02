@@ -135,55 +135,36 @@ namespace DSA {
 
 	public:
 
-#pragma region Constructors & Destructors
+#pragma region Constructors
 
-		Collection() : Base() {}
+		using Base::Base;
 
-		explicit Collection(const INDEX initialCapacity)
-			requires is_dynamic
-		: Base(initialCapacity) {}
+		explicit Collection(const INDEX initialCapacity) : Base(initialCapacity) {}
 
 		Collection(std::initializer_list<T> initializerList) noexcept : Base(initializerList), size(initializerList.size()) {}
 
-		constexpr Collection& operator=(const Collection& other) noexcept
-			requires (is_dynamic && std::is_trivial_v<T> && !is_sparse)
-		{
-			T* const data = Base::get_data();
-			const T* const otherData = other.get_data();
-			const INDEX otherSize = other.get_size();
+		template <concepts::InputIterator<T> ITERATOR>
+		Collection(ITERATOR begin, const size_t count) noexcept : Base(begin, count), size(count) {}
 
-			if (size >= otherSize)
-				std::memcpy(data, otherData, otherSize);
-			else {
-				Base::no_move_resize(otherSize);
-				std::memcpy(data, otherData, otherSize);
-			}
-
-			set_size(otherSize);
-
-			return *this;
-		}
-
-		constexpr Collection& operator=(const Collection& other) noexcept
-			requires (!is_dynamic && std::is_trivial_v<T> && !is_sparse)
-		{
-			std::memcpy(Base::get_data(), other.get_data(), get_size());
-			set_size(other.get_size());
-
-			return *this;
-		}
+		template <concepts::InputIterator<T> ITERATOR>
+		Collection(ITERATOR begin, ITERATOR end) noexcept : Collection(begin, std::distance(begin, end)) {}
 
 		Collection(const Collection& other)
 			noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
 			requires (!is_offset && !is_sparse)
 		: Base(other), size(other.get_size()) {}
 
+#pragma endregion
+
+#pragma region Destructors
+
 		~Collection() noexcept = default;
 
 		~Collection() noexcept
-			requires (!std::is_trivially_destructible_v<T> && !is_sparse)
+			requires (!is_sparse)
 		{
-			destroy();
+			if constexpr (!std::is_trivially_destructible_v<T>)
+				destroy();
 		}
 
 		constexpr void destroy() noexcept
@@ -303,6 +284,33 @@ namespace DSA {
 
 		constexpr void set_size(const INDEX newSize) noexcept {
 			size = newSize;
+		}
+
+#pragma endregion
+
+#pragma region Operators
+
+		constexpr Collection& operator=(const Collection& other)
+			requires (!is_sparse)
+		{
+			const INDEX otherSize = other.get_size();
+
+			const T* const otherData = other.get_data();
+			if constexpr (is_dynamic) {
+				if (size >= otherSize)
+					std::copy(otherData, otherData + otherSize, Base::get_data());
+				else {
+					if (Base::get_capacity() < otherSize)
+						Base::no_move_resize(otherSize);
+					std::copy(otherData, otherData + otherSize, Base::get_data());
+				}
+			}
+			else
+				std::copy(otherData, otherData + otherSize, Base::get_data());
+
+			set_size(otherSize);
+
+			return *this;
 		}
 
 #pragma endregion

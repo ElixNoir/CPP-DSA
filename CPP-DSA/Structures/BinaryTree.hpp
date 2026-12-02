@@ -72,7 +72,7 @@ namespace DSA {
 		using typename Base::INDEX;
 		using typename Base::T;
 
-		using Self = BinaryTree<ContainerPolicy, TREE_NODE>;
+		using Self = BinaryTree;
 
 		constexpr static bool is_dynamic = Base::is_dynamic;
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Allocator.hpp"
+#include "Iterator.hpp"
 #include "StandardAllocator.hpp"
 #include "DSA.hpp"
 
@@ -121,52 +122,58 @@ namespace DSA {
 
 		public:
 
-#pragma region Constructors & Destructors
+#pragma region Constructors
 
 			STRUCTURE() noexcept = default;
 
-			STRUCTURE(INDEX initialCapacity)
-				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
-				requires is_dynamic
-			{
-				set_data(ALLOCATOR::allocate(initialCapacity));
-			}
-
-			STRUCTURE(std::initializer_list<T> initializerList)
-				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
-				requires std::is_trivial_v<T>
-			{
-				set_data(ALLOCATOR::allocate(initializerList.size()));
-				std::memcpy(get_data(), initializerList.data(), initializerList.size() * sizeof(T));
-			}
-
-			STRUCTURE(std::initializer_list<T> initializerList)
-				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
-				requires (!std::is_trivial_v<T>)
-			{
-				set_data(ALLOCATOR::allocate(initializerList.size()));
-				T* cursor = get_data();
-				for (auto& value : initializerList)
-					*(cursor++) = std::move(value);
-			}
-
-			explicit STRUCTURE(INDEX initialCapacity)
+			explicit STRUCTURE(const INDEX initialCapacity)
 				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
 			{
 				set_data(ALLOCATOR::allocate(initialCapacity));
 			}
 
-			STRUCTURE& operator=(const STRUCTURE&) = delete;
+			template <concepts::InputIterator<T> ITERATOR>
+			STRUCTURE(ITERATOR begin, const size_t count) noexcept {
+				set_data(ALLOCATOR::allocate(count));
+				T* const selfData = get_data();
+				for (INDEX index = 0; index < count; ++index, ++begin) {
+					if constexpr (is_move_iterator_v<ITERATOR>)
+						move_construct_at(selfData + index, *begin);
+					else
+						copy_construct_at(selfData + index, *begin);
+				}
+			}
+
+			template <concepts::InputIterator<T> ITERATOR>
+			STRUCTURE(ITERATOR begin, ITERATOR end) noexcept : STRUCTURE(begin, std::distance(begin, end)) {}
+
+			STRUCTURE(std::initializer_list<T> initializerList)
+				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
+			{
+				set_data(ALLOCATOR::allocate(initializerList.size()));
+				if constexpr (std::is_trivially_copyable_v<T>)
+					std::memcpy(get_data(), initializerList.data(), initializerList.size() * sizeof(T));
+				else {
+					set_data(ALLOCATOR::allocate(initializerList.size()));
+					T* cursor = get_data();
+					for (auto& value : initializerList)
+						*(cursor++) = std::move(value);
+				}
+			}
 
 			STRUCTURE(const STRUCTURE&) = delete;
 
-			STRUCTURE(const STRUCTURE& other, INDEX capacity)
+			STRUCTURE(const STRUCTURE& other, const INDEX capacity)
 				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
 				requires std::is_trivial_v<T>
 			{
 				set_data(ALLOCATOR::allocate(capacity));
 				std::memcpy(get_data(), other.get_data(), capacity);
 			}
+
+#pragma endregion
+
+#pragma region Destructors
 
 			~STRUCTURE() noexcept {
 				ALLOCATOR::deallocate(get_data());
@@ -211,7 +218,7 @@ namespace DSA {
 			}
 
 			constexpr void set_data(T* const newData) noexcept {
-				data = reinterpret_cast<std::byte*>(newData);
+				data = reinterpret_cast<std::byte*>(const_cast<std::remove_cv_t<T>*>(newData));
 			}
 
 			constexpr void fill(const T& value, const INDEX count, const INDEX begin = 0) noexcept {
@@ -233,6 +240,12 @@ namespace DSA {
 			constexpr void zero_raw(const size_t count, const INDEX begin = 0) noexcept {
 				std::memset(get_raw_data() + begin, 0, count);
 			}
+
+#pragma endregion
+
+#pragma region Operators
+
+			STRUCTURE& operator=(const STRUCTURE&) = delete;
 
 #pragma endregion
 
@@ -279,24 +292,36 @@ namespace DSA {
 
 		public:
 
-#pragma region Constructors & Destructors
+#pragma region Constructors
 
 			STRUCTURE() noexcept = default;
 
-			explicit STRUCTURE(INDEX) noexcept {}
+			explicit STRUCTURE(const INDEX) noexcept {}
 
-			STRUCTURE(std::initializer_list<T> initializerList) noexcept
-				requires std::is_trivial_v<T>
-			{
-				std::memcpy(get_data(), initializerList.data(), initializerList.size() * sizeof(T));
+			template <concepts::InputIterator<T> ITERATOR>
+			STRUCTURE(ITERATOR begin, const size_t count) noexcept {
+				T* const selfData = get_data();
+				for (INDEX index = 0; index < count; ++index, ++begin) {
+					if constexpr (is_move_iterator_v<ITERATOR>)
+						move_construct_at(selfData + index, *begin);
+					else
+						copy_construct_at(selfData + index, *begin);
+				}
 			}
 
-			STRUCTURE(std::initializer_list<T> initializerList) noexcept
-				requires (!std::is_trivial_v<T>)
+			template <concepts::InputIterator<T> ITERATOR>
+			STRUCTURE(ITERATOR begin, ITERATOR end) noexcept : STRUCTURE(begin, std::distance(begin, end)) {}
+
+			STRUCTURE(std::initializer_list<T> initializerList)
+				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
 			{
-				T* cursor = get_data();
-				for (auto& value : initializerList)
-					*(cursor++) = value;
+				if constexpr (std::is_trivially_copyable_v<T>)
+					std::memcpy(get_data(), initializerList.data(), initializerList.size() * sizeof(T));
+				else {
+					T* cursor = get_data();
+					for (auto& value : initializerList)
+						*(cursor++) = std::move(value);
+				}
 			}
 
 #pragma endregion
@@ -313,7 +338,7 @@ namespace DSA {
 
 #pragma region Getters
 
-			[[nodiscard]] constexpr INDEX get_capacity() const noexcept {
+			[[nodiscard]] constexpr static INDEX get_capacity() noexcept {
 				return CAPACITY;
 			}
 

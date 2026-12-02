@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Iterator.hpp"
 #include "Storage.hpp"
 
 namespace DSA {
@@ -117,56 +116,38 @@ namespace DSA {
 
 		public:
 
-#pragma region Constructors & Destructors
+#pragma region Constructors
 
-			STRUCTURE() : Base() {}
+			using Base::Base;
 
-			explicit STRUCTURE(INDEX initialCapacity)
+			explicit STRUCTURE(const INDEX initialCapacity)
 				noexcept (concepts::NothrowResizableStorage<Base>)
-				requires is_dynamic
 			: Base(initialCapacity), capacity(initialCapacity) {}
+
+			template <concepts::InputIterator<T> ITERATOR>
+			STRUCTURE(ITERATOR begin, const size_t count) noexcept : Base(begin, count), capacity(count) {}
+
+			template <concepts::InputIterator<T> ITERATOR>
+			STRUCTURE(ITERATOR begin, ITERATOR end) noexcept : STRUCTURE(begin, std::distance(begin, end)) {}
 
 			STRUCTURE(std::initializer_list<T> initializerList) noexcept
 				requires (!is_offset)
 			: Base(initializerList), capacity(initializerList.size()) {}
 
-			STRUCTURE& operator=(const STRUCTURE& other)
-				noexcept (concepts::NothrowResizableStorage<Base>)
-				requires (is_dynamic && !is_offset && std::is_trivially_copyable_v<T>)
-			{
-				const T* const data = Base::get_data();
-				const INDEX otherCapacity = other.get_capacity();
-				const T* const otherData = other.get_data();
-
-				if (capacity >= otherCapacity)
-					std::memcpy(data, otherData, capacity);
-				else {
-					Base::no_move_resize(otherCapacity);
-					std::memcpy(data, otherData, capacity);
-				}
-
-				return *this;
-			}
-
-			STRUCTURE& operator=(const STRUCTURE& other)
-				requires (!is_dynamic && !is_offset && std::is_trivially_copyable_v<T>)
-			{
-				std::memcpy(Base::get_data(), other.get_data(), get_capacity());
-				return *this;
-			}
-
 			STRUCTURE(const STRUCTURE& other)
 				noexcept (concepts::NothrowResizableStorage<Base>)
-				requires (is_dynamic && !is_offset && std::is_trivially_copyable_v<T>)
+				requires (is_dynamic && !is_offset)
 			: Base(other.get_capacity()), capacity(other.get_capacity()) {
-				std::memcpy(Base::get_data(), other.get_data(), other.get_capacity());
+				const T* const otherData = other.get_data();
+				std::copy(otherData, otherData + get_capacity(), Base::get_data());
 			}
 
 			STRUCTURE(const STRUCTURE& other)
 				noexcept (concepts::NothrowResizableStorage<Base>)
-				requires (!is_dynamic && !is_offset && std::is_trivially_copyable_v<T>)
+				requires (!is_dynamic && !is_offset)
 			{
-				std::memcpy(Base::get_data(), other.get_data(), get_capacity());
+				const T* const otherData = other.get_data();
+				std::copy(otherData, otherData + get_capacity(), Base::get_data());
 			}
 
 #pragma endregion
@@ -274,6 +255,32 @@ namespace DSA {
 
 			constexpr void zero_raw() noexcept {
 				Base::zero_raw(get_capacity());
+			}
+
+#pragma endregion
+
+#pragma region Operators
+
+			STRUCTURE& operator=(const STRUCTURE& other)
+				noexcept (concepts::NothrowResizableStorage<Base>)
+				requires (!is_offset)
+			{
+				const INDEX otherCapacity = other.get_capacity();
+				const T* const otherData = other.get_data();
+				if constexpr (is_dynamic) {
+					if (capacity >= otherCapacity)
+						std::copy(otherData, otherData + otherCapacity, Base::get_data());
+					else {
+						Base::no_move_resize(otherCapacity);
+						std::copy(otherData, otherData + otherCapacity, Base::get_data());
+					}
+
+					set_capacity(otherCapacity);
+				}
+				else
+					std::copy(otherData, otherData + otherCapacity, Base::get_data());
+
+				return *this;
 			}
 
 #pragma endregion

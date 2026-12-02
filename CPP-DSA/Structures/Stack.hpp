@@ -27,34 +27,34 @@ namespace DSA {
 
 #pragma region Add & Remove
 
-		constexpr void add(const T& data) 
+		constexpr void add(const T& value)
 			noexcept (std::is_nothrow_copy_constructible_v<T>)
 		{
-			copy_construct_at(Base::get_data() + Base::get_size(), data);
+			copy_construct_at(Base::get_data() + Base::get_size(), value);
 			++Base::size;
 		}
 
-		constexpr void add(T&& data) 
+		constexpr void add(T&& value)
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
-			move_construct_at(Base::get_data() + Base::get_size(), std::move(data));
+			move_construct_at(Base::get_data() + Base::get_size(), std::move(value));
 			++Base::size;
 		}
 
 		template <concepts::InputIterator<T> ITERATOR>
-		constexpr void add_many(ITERATOR sourceIterator, INDEX count)
+		constexpr void add_many(ITERATOR begin, const INDEX count)
 			noexcept (is_move_iterator_v<ITERATOR>
 				? std::is_nothrow_move_constructible_v<T>
 				: std::is_nothrow_copy_constructible_v<T>)
 		{
 			if constexpr (is_move_iterator_v<ITERATOR>) {
 				T* const address = Base::get_data() + Base::get_size();
-				move_construct_range(address, address + count, sourceIterator);
+				move_construct_range(address, address + count, begin);
 				Base::size += count;
 			}
 			else {
 				T* const address = Base::get_data() + Base::get_size();
-				copy_construct_range(address, address + count, sourceIterator);
+				copy_construct_range(address, address + count, begin);
 				Base::size += count;
 			}
 			
@@ -72,7 +72,7 @@ namespace DSA {
 			destroy_at(Base::get_data() + --Base::size);
 		}
 
-		constexpr void remove_many(INDEX count) noexcept {
+		constexpr void remove_many(const INDEX count) noexcept {
 			T* const address = Base::get_data() + Base::get_size();
 			destroy_range<Direction::Backward>(address - count, address);
 			Base::size -= count;
@@ -94,15 +94,15 @@ namespace DSA {
 			return Base::get(Base::get_size() - 1);
 		}
 
-		[[nodiscard]] constexpr T* peek(INDEX count) noexcept {
+		[[nodiscard]] constexpr T* peek(const INDEX count) noexcept {
 			return Base::get_data() + Base::get_size() - count;
 		}
 
-		[[nodiscard]] constexpr const T* peek(INDEX count) const noexcept {
+		[[nodiscard]] constexpr const T* peek(const INDEX count) const noexcept {
 			return Base::get_data() + Base::get_size() - count;
 		}
 
-		[[nodiscard]] constexpr bool can_pop(INDEX count = 1) const noexcept {
+		[[nodiscard]] constexpr bool can_pop(const INDEX count = 1) const noexcept {
 			return Base::can_remove(count);
 		}
 
@@ -115,7 +115,7 @@ namespace DSA {
 			return data;
 		}
 
-		constexpr void pop_many(T* destination, INDEX count)
+		constexpr void pop_many(T* const destination, const INDEX count)
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
 			T* const address = Base::get_data() + Base::get_size() - count;
@@ -124,27 +124,27 @@ namespace DSA {
 			Base::size -= count;
 		}
 
-		[[nodiscard]] constexpr bool can_push(INDEX count = 1) const noexcept {
+		[[nodiscard]] constexpr bool can_push(const INDEX count = 1) const noexcept {
 			return Base::can_add(count);
 		}
 
-		constexpr void push(const T& data) 
+		constexpr void push(const T& value)
 			noexcept (std::is_nothrow_copy_constructible_v<T>)
 		{
-			add(data);
+			add(value);
 		}
 
-		constexpr void push(T&& data) 
+		constexpr void push(T&& value)
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
-			add(std::move(data));
+			add(std::move(value));
 		}
 
 		template <concepts::InputIterator<T> ITERATOR>
-		constexpr void push_many(ITERATOR sourceIterator, INDEX count)
-			noexcept (noexcept(add_many(sourceIterator, count)))
+		constexpr void push_many(ITERATOR begin, const INDEX count)
+			noexcept (noexcept(add_many(begin, count)))
 		{
-			add_many(sourceIterator, count);
+			add_many(begin, count);
 		}
 
 #pragma endregion
