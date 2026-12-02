@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Aggregation.hpp"
 #include "Container.hpp"
 
 namespace DSA {
@@ -87,12 +88,12 @@ namespace DSA {
 
 		template <ResizeOperation RESIZE_OPERATION>
 			requires (RESIZE_OPERATION != ResizeOperation::UNKNOWN)
-		constexpr void resize_from_size(const INDEX newCapacity, const INDEX size)
+		constexpr void resize_from_size(const INDEX newCapacity, const INDEX explicitSize)
 			noexcept (concepts::NothrowResizableStorage<Base>)
 			requires (is_dynamic && !is_offset)
 		{
 			if constexpr (std::is_trivially_copyable_v<T>) {
-				Base::template resize_from_capacity<RESIZE_OPERATION>(newCapacity, size);
+				Base::template resize_from_capacity<RESIZE_OPERATION>(newCapacity, explicitSize);
 				return;
 			}
 
@@ -101,7 +102,7 @@ namespace DSA {
 
 			if constexpr (std::is_nothrow_move_constructible_v<T>) {
 				if constexpr (RESIZE_OPERATION == ResizeOperation::GROW)
-					reconstruct_range(newData, newData + size, oldData);
+					reconstruct_range(newData, newData + explicitSize, oldData);
 				else {
 					reconstruct_range(newData, newData + newCapacity, oldData);
 					Base::set_size(newCapacity);
@@ -110,10 +111,10 @@ namespace DSA {
 			else {
 				try {
 					if constexpr (RESIZE_OPERATION == ResizeOperation::GROW)
-						move_construct_range(newData, newData + size, oldData);
+						move_construct_range(newData, newData + explicitSize, oldData);
 					else {
 						move_construct_range(newData, newData + newCapacity, oldData);
-						destroy_range<Direction::Backward>(oldData, oldData + size);
+						destroy_range<Direction::Backward>(oldData, oldData + explicitSize);
 						Base::set_size(newCapacity);
 					}
 				}
@@ -138,7 +139,7 @@ namespace DSA {
 
 		Collection() : Base() {}
 
-		Collection(const INDEX initialCapacity)
+		explicit Collection(const INDEX initialCapacity)
 			requires is_dynamic
 		: Base(initialCapacity) {}
 
@@ -148,7 +149,6 @@ namespace DSA {
 			requires (is_dynamic && std::is_trivial_v<T> && !is_sparse)
 		{
 			T* const data = Base::get_data();
-			const INDEX size = get_size();
 			const T* const otherData = other.get_data();
 			const INDEX otherSize = other.get_size();
 

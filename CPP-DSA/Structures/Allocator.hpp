@@ -37,10 +37,10 @@ namespace DSA {
 
 		template <typename T>
 		concept NothrowResizableAllocator = Allocator<T> && requires(T allocator, typename T::T* block, typename T::INDEX size) {
-			requires (
-				(ReallocatableAllocator<T> && noexcept(allocator.reallocate(block, size)))
-				|| (!ReallocatableAllocator<T> && noexcept(allocator.allocate(size) && noexcept(block)))
-			);
+
+			requires ((ReallocatableAllocator<T> && noexcept(allocator.reallocate(block, size)))
+				|| (!ReallocatableAllocator<T> && noexcept(allocator.allocate(size) && noexcept(block))));
+
 		};
 
 	}
@@ -64,15 +64,11 @@ namespace DSA {
 
 		constexpr static bool IGNORE_FAILED_ALLOCATION = Configuration::IGNORE_FAILED_ALLOCATION;
 
-		constexpr static T* allocate(INDEX size) noexcept {
-			return nullptr;
-		}
+		constexpr static T* allocate(INDEX size) noexcept { return nullptr; }
 
 		constexpr static void deallocate(T* block) noexcept {}
 
-		constexpr static T* reallocate(T* block, INDEX size) noexcept {
-			return block;
-		}
+		constexpr static T* reallocate(T* block, INDEX size) noexcept { return block; }
 
 	};
 

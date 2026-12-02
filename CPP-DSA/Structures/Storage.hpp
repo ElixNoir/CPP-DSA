@@ -5,6 +5,7 @@
 #include "DSA.hpp"
 
 #include <cstring>
+#include <utility>
 
 namespace DSA {
 
@@ -94,7 +95,7 @@ namespace DSA {
 			AllocatorConfiguration<T, INDEX>
 		>;
 
-		using This = HeapStoragePolicy<INDEX, ALLOCATOR_TEMPLATE>;
+		using Self = HeapStoragePolicy;
 
 		constexpr static bool is_dynamic = true;
 		constexpr static INDEX invalid_index = std::numeric_limits<INDEX>::max();
@@ -110,9 +111,9 @@ namespace DSA {
 
 			using Self = STRUCTURE;
 
-			constexpr static bool is_dynamic = is_dynamic;
-			constexpr static INDEX invalid_index = invalid_index;
-			constexpr static INDEX maximum_capacity = maximum_capacity;
+			constexpr static bool is_dynamic = HeapStoragePolicy::is_dynamic;
+			constexpr static INDEX invalid_index = HeapStoragePolicy::invalid_index;
+			constexpr static INDEX maximum_capacity = HeapStoragePolicy::maximum_capacity;
 
 		protected:
 
@@ -205,27 +206,31 @@ namespace DSA {
 
 #pragma region Setters
 
-			constexpr void set_data(T* newData) noexcept {
-				data = static_cast<std::byte*>(newData);
+			constexpr void set_data(std::byte* const newData) noexcept {
+				data = newData;
+			}
+
+			constexpr void set_data(T* const newData) noexcept {
+				data = reinterpret_cast<std::byte*>(newData);
 			}
 
 			constexpr void fill(const T& value, const INDEX count, const INDEX begin = 0) noexcept {
 				return std::fill_n(get_data() + begin, count, value);
 			}
 
-			constexpr void one(INDEX count, INDEX begin = 0) noexcept {
+			constexpr void one(const INDEX count, const INDEX begin = 0) noexcept {
 				std::memset(get_raw_data() + begin, 0xFF, count * sizeof(T));
 			}
 
-			constexpr void one_raw(size_t count, INDEX begin = 0) noexcept {
+			constexpr void one_raw(const size_t count, const INDEX begin = 0) noexcept {
 				std::memset(get_raw_data() + begin, 0xFF, count);
 			}
 
-			constexpr void zero(INDEX count, INDEX begin = 0) noexcept {
+			constexpr void zero(const INDEX count, const INDEX begin = 0) noexcept {
 				std::memset(get_raw_data() + begin, 0, count * sizeof(T));
 			}
 
-			constexpr void zero_raw(size_t count, INDEX begin = 0) noexcept {
+			constexpr void zero_raw(const size_t count, const INDEX begin = 0) noexcept {
 				std::memset(get_raw_data() + begin, 0, count);
 			}
 
@@ -248,7 +253,7 @@ namespace DSA {
 		template <typename T>
 		using ALLOCATOR = void;
 
-		using Self = InlineStoragePolicy<CAPACITY, INDEX>;
+		using Self = InlineStoragePolicy;
 
 		constexpr static bool is_dynamic = false;
 		constexpr static INDEX invalid_index = std::numeric_limits<INDEX>::max();
@@ -262,11 +267,11 @@ namespace DSA {
 			using INDEX = INDEX_;
 			using T = T_;
 
-			using This = STRUCTURE<T>;
+			using Self = STRUCTURE<T>;
 
-			constexpr static bool is_dynamic = is_dynamic;
-			constexpr static INDEX invalid_index = invalid_index;
-			constexpr static INDEX maximum_capacity = maximum_capacity;
+			constexpr static bool is_dynamic = InlineStoragePolicy::is_dynamic;
+			constexpr static INDEX invalid_index = InlineStoragePolicy::invalid_index;
+			constexpr static INDEX maximum_capacity = InlineStoragePolicy::maximum_capacity;
 
 		protected:
 
@@ -360,27 +365,27 @@ namespace DSA {
 				zero_raw(get_capacity());
 			}
 
-			constexpr void one(INDEX count) noexcept {
+			constexpr void one(const INDEX count) noexcept {
 				std::memset(get_raw_data(), 0xFF, count * sizeof(T));
 			}
 
-			constexpr void one(INDEX count, INDEX begin = 0) noexcept {
+			constexpr void one(const INDEX count, const INDEX begin = 0) noexcept {
 				std::memset(get_raw_data() + begin, 0xFF, count * sizeof(T));
 			}
 
-			constexpr void one_raw(size_t count, INDEX begin = 0) noexcept {
+			constexpr void one_raw(const size_t count, const INDEX begin = 0) noexcept {
 				std::memset(get_raw_data() + begin, 0xFF, count);
 			}
 
-			constexpr void zero(INDEX count) noexcept {
+			constexpr void zero(const INDEX count) noexcept {
 				std::memset(get_raw_data(), 0, count * sizeof(T));
 			}
 
-			constexpr void zero(INDEX count, INDEX begin = 0) noexcept {
+			constexpr void zero(const INDEX count, const INDEX begin = 0) noexcept {
 				std::memset(get_raw_data() + begin, 0, count * sizeof(T));
 			}
 
-			constexpr void zero_raw(size_t count, INDEX begin = 0) noexcept {
+			constexpr void zero_raw(const size_t count, const INDEX begin = 0) noexcept {
 				std::memset(get_raw_data() + begin, 0, count);
 			}
 

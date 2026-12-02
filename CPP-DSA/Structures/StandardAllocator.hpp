@@ -19,7 +19,7 @@ namespace DSA {
 		[[nodiscard]] static T* allocate(const INDEX size)
 			noexcept (IGNORE_FAILED_ALLOCATION)
 		{
-			T* block = static_cast<T*>(std::malloc(size * sizeof(T)));
+			T* const block = static_cast<T*>(std::malloc(size * sizeof(T)));
 			if constexpr (!IGNORE_FAILED_ALLOCATION)
 				if (block == nullptr)
 					throw std::bad_alloc();
@@ -33,7 +33,7 @@ namespace DSA {
 		[[nodiscard]] static T* reallocate(T* const block, const INDEX size)
 			noexcept (IGNORE_FAILED_ALLOCATION)
 		{
-			const T* const newBlock = static_cast<T*>(std::realloc(reinterpret_cast<void*>(block), size * sizeof(T)));
+			T* const newBlock = static_cast<T*>(std::realloc(reinterpret_cast<void*>(block), size * sizeof(T)));
 			if constexpr (!IGNORE_FAILED_ALLOCATION)
 				if (block == nullptr)
 					throw std::bad_alloc();

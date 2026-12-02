@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Collection.hpp"
-#include "../StackIterator.hpp"
+#include "StackIterator.hpp"
 
 namespace DSA {
 
@@ -16,8 +16,6 @@ namespace DSA {
 		using typename Base::T;
 
 		using Self = Stack<ContainerPolicy, T>;
-
-	public:
 
 #pragma region Constructors & Destructors
 

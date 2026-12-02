@@ -61,7 +61,7 @@ namespace DSA {
 			using typename Base::INDEX;
 			using typename Base::T;
 
-			using This = STRUCTURE<T>;
+			using Self = STRUCTURE;
 
 			constexpr static bool is_dynamic = Base::is_dynamic;
 			constexpr static INDEX maximum_capacity = Base::maximum_capacity;
@@ -83,11 +83,11 @@ namespace DSA {
 				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
 				requires (is_dynamic && !is_offset && std::is_trivially_copyable_v<T>)
 			{
-				resize_from_capacity(newCapacity, Base::get_capacity());
+				resize_from_capacity<RESIZE_OPERATION>(newCapacity, Base::get_capacity());
 			}
 
 			template <ResizeOperation RESIZE_OPERATION = ResizeOperation::UNKNOWN>
-			constexpr void resize_from_capacity(const INDEX newCapacity, const INDEX capacity)
+			constexpr void resize_from_capacity(const INDEX newCapacity, const INDEX explicitCapacity)
 				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
 				requires (is_dynamic && !is_offset && std::is_trivially_copyable_v<T>)
 			{
@@ -98,13 +98,15 @@ namespace DSA {
 					T* const newData = ALLOCATOR::allocate(newCapacity);
 
 					if constexpr (RESIZE_OPERATION == ResizeOperation::GROW)
-						std::memcpy(newData, oldData, capacity * sizeof(T));
+						std::memcpy(newData, oldData, explicitCapacity * sizeof(T));
 					else if constexpr (RESIZE_OPERATION == ResizeOperation::SHRINK)
 						std::memcpy(newData, oldData, newCapacity * sizeof(T));
-					else if (newCapacity >= capacity)
-						std::memcpy(newData, oldData, capacity * sizeof(T));
-					else
-						std::memcpy(newData, oldData, newCapacity * sizeof(T));
+					else {
+						if (newCapacity >= explicitCapacity)
+							std::memcpy(newData, oldData, explicitCapacity * sizeof(T));
+						else
+							std::memcpy(newData, oldData, newCapacity * sizeof(T));
+					}
 
 					ALLOCATOR::deallocate(oldData);
 					Base::set_data(newData);
@@ -119,7 +121,7 @@ namespace DSA {
 
 			STRUCTURE() : Base() {}
 
-			STRUCTURE(INDEX initialCapacity)
+			explicit STRUCTURE(INDEX initialCapacity)
 				noexcept (concepts::NothrowResizableStorage<Base>)
 				requires is_dynamic
 			: Base(initialCapacity), capacity(initialCapacity) {}
@@ -196,32 +198,32 @@ namespace DSA {
 				grow(capacity << 1);
 			}
 
-			constexpr void expand(float ratio = 1.5)
+			constexpr void expand(const float ratio = 1.5)
 				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
 				requires (!is_offset && std::is_trivially_copyable_v<T>)
 			{
 				grow(Math::ceiling(capacity * ratio));
 			}
 
-			constexpr void grow(INDEX newCapacity)
+			constexpr void grow(const INDEX newCapacity)
 				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
 				requires (!is_offset && std::is_trivially_copyable_v<T>)
 			{
 				helper_resize<ResizeOperation::GROW>(newCapacity);
 			}
 
-			constexpr void no_move_resize(INDEX newCapacity)
+			constexpr void no_move_resize(const INDEX newCapacity)
 				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
 			{
 				if constexpr (concepts::ReallocatableAllocator<ALLOCATOR>)
-					set_data(ALLOCATOR::reallocate(Base::get_data(), newCapacity));
+					Base::set_data(ALLOCATOR::reallocate(Base::get_data(), newCapacity));
 				else {
 					ALLOCATOR::deallocate(Base::get_data());
-					set_data(ALLOCATOR::allocate(newCapacity));
+					Base::set_data(ALLOCATOR::allocate(newCapacity));
 				}
 			}
 
-			constexpr void reserve(INDEX newCapacity)
+			constexpr void reserve(const INDEX newCapacity)
 				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
 				requires (!is_offset && std::is_trivially_copyable_v<T>)
 			{
@@ -230,14 +232,14 @@ namespace DSA {
 			}
 
 			template <ResizeOperation RESIZE_OPERATION = ResizeOperation::UNKNOWN>
-			constexpr void resize(INDEX newCapacity)
+			constexpr void resize(const INDEX newCapacity)
 				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
 				requires (!is_offset && std::is_trivially_copyable_v<T>)
 			{
 				helper_resize<RESIZE_OPERATION>(newCapacity);
 			}
 
-			constexpr void shrink(INDEX newCapacity)
+			constexpr void shrink(const INDEX newCapacity)
 				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
 				requires (!is_offset && std::is_trivially_copyable_v<T>)
 			{
