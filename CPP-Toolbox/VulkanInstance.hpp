@@ -5,8 +5,8 @@
 #include <span>
 #include <utility>
 
-#include "Stack.hpp"
-#include "Storage.hpp"
+#include "../CPP-DSA/Structures/Lists/Stack.hpp"
+#include "../CPP-DSA/Structures/General/Storage.hpp"
 
 namespace Renderer {
 

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Math.hpp"
-#include "Structures/Vector2.hpp"
+#include "../../Structures/Miscellaneous/Vector2.hpp"
 
 namespace Algorithms::Geometry {
 

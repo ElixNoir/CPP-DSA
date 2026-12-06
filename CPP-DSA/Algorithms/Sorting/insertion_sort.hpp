@@ -1,8 +1,8 @@
 #pragma once
 
-#include <algorithm>
+#include "../../Structures/General/Comparable.hpp"
 
-#include "../../Structures/Comparable.hpp"
+#include <algorithm>
 
 namespace Algorithms::Sorting {
 
@@ -14,10 +14,12 @@ namespace Algorithms::Sorting {
 		for (T* cursor = begin + 1; cursor < end; ++cursor) {
 			T* other = cursor;
 			T temporary = std::move(*cursor);
+
 			while (other > begin && compare<ASCENDING>(temporary, *(other - 1))) {
 				*other = std::move(*(other - 1));
 				--other;
 			}
+
 			*other = std::move(temporary);
 		}
 	}

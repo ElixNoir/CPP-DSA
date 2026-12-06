@@ -1,7 +1,7 @@
 #pragma once
 
-#include "../../Structures/Iterator.hpp"
-#include "../repeat.hpp"
+#include "../../Structures/General/Iterator.hpp"
+#include "repeat.hpp"
 #include "../../Utilities/Traits.hpp"
 
 #include <concepts>
@@ -24,17 +24,17 @@ namespace Algorithms::Memory {
 #pragma region Alignment
 
 	template <typename T>
-	[[nodiscard]] constexpr static size_t align_up(std::byte* data) noexcept {
+	[[nodiscard]] constexpr size_t align_up(std::byte* data) noexcept {
 		return reinterpret_cast<size_t>(data + alignof(T) - 1) & ~(alignof(T) - 1);
 	}
 
 	template <std::integral T>
-	[[nodiscard]] constexpr static T align_up(T size, T powerOf2Alignment) noexcept {
+	[[nodiscard]] constexpr T align_up(T size, T powerOf2Alignment) noexcept {
 		return (size + powerOf2Alignment - 1) & ~(powerOf2Alignment - 1);
 	}
 
 	template <std::integral T>
-	[[nodiscard]] constexpr static T align_up_any(T size, T alignment) noexcept {
+	[[nodiscard]] constexpr T align_up_any(T size, T alignment) noexcept {
 		return size + alignment - size % alignment;
 	}
 
@@ -45,7 +45,7 @@ namespace Algorithms::Memory {
 #pragma region Construct
 
 	template <typename T, typename... ARGUMENTS>
-	constexpr static void construct_at(T* const destination, ARGUMENTS&&... arguments)
+	constexpr void construct_at(T* const destination, ARGUMENTS&&... arguments)
 		noexcept(std::is_nothrow_constructible_v<T, ARGUMENTS...>)
 	{
 		std::construct_at<T>(destination, std::forward<ARGUMENTS>(arguments)...);
@@ -53,7 +53,7 @@ namespace Algorithms::Memory {
 
 	template <Direction DIRECTION = Direction::Forward, bool DESTINATION_LEFT_INCLUSIVE = true, bool DESTROY_ON_THROW = true, std::forward_iterator DESTINATION_ITERATOR, typename... ARGUMENTS>
 		requires (DIRECTION == Direction::Forward || std::bidirectional_iterator<DESTINATION_ITERATOR>)
-	constexpr static void construct_range(DESTINATION_ITERATOR begin, DESTINATION_ITERATOR end, ARGUMENTS&&... arguments)
+	constexpr void construct_range(DESTINATION_ITERATOR begin, DESTINATION_ITERATOR end, ARGUMENTS&&... arguments)
 		noexcept (std::is_nothrow_constructible_v<std::iter_value_t<DESTINATION_ITERATOR>, ARGUMENTS...>
 		          && (DIRECTION == Direction::Forward ? noexcept(++begin) : noexcept(--end)))
 	{
@@ -147,7 +147,7 @@ namespace Algorithms::Memory {
 #pragma region Copy Construct
 
 	template <typename T>
-	constexpr static void copy_construct_at(T* const destination, const T& source)
+	constexpr void copy_construct_at(T* const destination, const T& source)
 		noexcept(std::is_nothrow_copy_constructible_v<T>
 		         || std::is_trivially_copy_constructible_v<T>)
 	{
@@ -163,7 +163,7 @@ namespace Algorithms::Memory {
 		std::input_iterator SOURCE_ITERATOR
 	>
 		requires (DIRECTION == Direction::Forward || std::bidirectional_iterator<DESTINATION_ITERATOR>)
-	constexpr static void copy_construct_range(DESTINATION_ITERATOR begin, DESTINATION_ITERATOR end, SOURCE_ITERATOR sourceBegin)
+	constexpr void copy_construct_range(DESTINATION_ITERATOR begin, DESTINATION_ITERATOR end, SOURCE_ITERATOR sourceBegin)
 		noexcept (std::is_nothrow_copy_constructible_v<std::iter_value_t<DESTINATION_ITERATOR>>
 		          && (DIRECTION == Direction::Forward ? noexcept(++begin) : noexcept(--end)))
 	{
@@ -259,7 +259,7 @@ namespace Algorithms::Memory {
 #pragma region Destroy
 
 	template <typename T>
-	constexpr static void destroy_at(T* const address)
+	constexpr void destroy_at(T* const address)
 		noexcept (std::is_nothrow_destructible_v<T>)
 	{
 		std::destroy_at(address);
@@ -271,7 +271,7 @@ namespace Algorithms::Memory {
 		std::forward_iterator ITERATOR
 	>
 		requires (DIRECTION == Direction::Forward || std::bidirectional_iterator<ITERATOR>)
-	constexpr static void destroy_range(ITERATOR begin, ITERATOR end)
+	constexpr void destroy_range(ITERATOR begin, ITERATOR end)
 		noexcept (std::is_nothrow_destructible_v<std::iter_value_t<ITERATOR>>
 		          && (DIRECTION == Direction::Forward ? noexcept(++begin) : noexcept(--end)))
 	{
@@ -320,7 +320,7 @@ namespace Algorithms::Memory {
 #pragma region Move Assign
 
 	template <typename T>
-	constexpr static void move_assign_at(T* const destination, T& source)
+	constexpr void move_assign_at(T* const destination, T& source)
 		noexcept (std::is_nothrow_move_assignable_v<T>
 				  || std::is_trivially_copyable_v<T>)
 	{
@@ -339,7 +339,7 @@ namespace Algorithms::Memory {
 		std::input_iterator SOURCE_ITERATOR
 	>
 		requires (DIRECTION == Direction::Forward || std::bidirectional_iterator<DESTINATION_ITERATOR>)
-	constexpr static void move_assign_range(DESTINATION_ITERATOR begin, DESTINATION_ITERATOR end, SOURCE_ITERATOR sourceBegin)
+	constexpr void move_assign_range(DESTINATION_ITERATOR begin, DESTINATION_ITERATOR end, SOURCE_ITERATOR sourceBegin)
 		noexcept (std::is_nothrow_move_assignable_v<std::iter_value_t<DESTINATION_ITERATOR>>
 		          && (DIRECTION == Direction::Forward ? noexcept(++begin) : noexcept(--end)))
 	{
@@ -435,7 +435,7 @@ namespace Algorithms::Memory {
 #pragma region Move Construct
 
 	template <typename T>
-	constexpr static void move_construct_at(T* const destination, T& source)
+	constexpr void move_construct_at(T* const destination, T& source)
 		noexcept (std::is_nothrow_move_constructible_v<T>
 		          || std::is_trivially_copyable_v<T>)
 	{
@@ -454,7 +454,7 @@ namespace Algorithms::Memory {
 		std::input_iterator SOURCE_ITERATOR
 	>
 		requires (DIRECTION == Direction::Forward || std::bidirectional_iterator<DESTINATION_ITERATOR>)
-	constexpr static void move_construct_range(DESTINATION_ITERATOR begin, DESTINATION_ITERATOR end, SOURCE_ITERATOR sourceBegin)
+	constexpr void move_construct_range(DESTINATION_ITERATOR begin, DESTINATION_ITERATOR end, SOURCE_ITERATOR sourceBegin)
 		noexcept (std::is_nothrow_move_constructible_v<std::iter_value_t<DESTINATION_ITERATOR>>
 		          && (DIRECTION == Direction::Forward ? noexcept(++begin) : noexcept(--end)))
 	{
@@ -550,7 +550,7 @@ namespace Algorithms::Memory {
 #pragma region Reconstruct
 
 	template <typename T>
-	constexpr static void reconstruct_at(T* const destination, T& source)
+	constexpr void reconstruct_at(T* const destination, T& source)
 		noexcept (std::is_nothrow_move_constructible_v<T>
 		          || std::is_trivially_copyable_v<T>)
 	{
@@ -567,7 +567,7 @@ namespace Algorithms::Memory {
 		std::input_iterator SOURCE_ITERATOR
 	>
 		requires (DIRECTION == Direction::Forward || std::bidirectional_iterator<DESTINATION_ITERATOR>)
-	constexpr static void reconstruct_range(DESTINATION_ITERATOR begin, DESTINATION_ITERATOR end, SOURCE_ITERATOR sourceBegin)
+	constexpr void reconstruct_range(DESTINATION_ITERATOR begin, DESTINATION_ITERATOR end, SOURCE_ITERATOR sourceBegin)
 		noexcept (std::is_nothrow_move_constructible_v<std::iter_value_t<DESTINATION_ITERATOR>>
 		          && (DIRECTION == Direction::Forward ? noexcept(++begin) : noexcept(--end)))
 	{
@@ -663,7 +663,7 @@ namespace Algorithms::Memory {
 #pragma region Replace
 
 	template <typename T>
-	constexpr static void replace_at(T* const destination, T& source)
+	constexpr void replace_at(T* const destination, T& source)
 		noexcept (std::is_nothrow_move_constructible_v<T>
 		          || std::is_trivially_copyable_v<T>)
 	{
@@ -681,7 +681,7 @@ namespace Algorithms::Memory {
 		std::input_iterator SOURCE_ITERATOR
 	>
 		requires (DIRECTION == Direction::Forward || std::bidirectional_iterator<DESTINATION_ITERATOR>)
-	constexpr static void replace_range(DESTINATION_ITERATOR begin, DESTINATION_ITERATOR end, SOURCE_ITERATOR sourceBegin)
+	constexpr void replace_range(DESTINATION_ITERATOR begin, DESTINATION_ITERATOR end, SOURCE_ITERATOR sourceBegin)
 		noexcept (std::is_nothrow_move_constructible_v<std::iter_value_t<DESTINATION_ITERATOR>>
 		          && (DIRECTION == Direction::Forward ? noexcept(++begin) : noexcept(--end)))
 	{

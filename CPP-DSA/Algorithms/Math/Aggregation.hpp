@@ -1,9 +1,9 @@
 #pragma once
 
-#include "../../Structures/Addable.hpp"
-#include "../../Structures/Comparable.hpp"
-#include "../../Structures/Multipliable.hpp"
-#include "../../Structures/Iterator.hpp"
+#include "../../Structures/General/Addable.hpp"
+#include "../../Structures/General/Comparable.hpp"
+#include "../../Structures/General/Multipliable.hpp"
+#include "../../Structures/General/Iterator.hpp"
 #include "../unroll.hpp"
 
 namespace Algorithms::Aggregation {
@@ -39,6 +39,16 @@ namespace Algorithms::Aggregation {
 	}
 
 #pragma endregion
+
+	template <typename ITERATOR, typename T = std::iter_value_t<ITERATOR>>
+		requires (DSA::concepts::InputIterator<ITERATOR, T> && DSA::concepts::Addable<T>)
+	[[nodiscard]] constexpr static T sum(ITERATOR begin, const size_t count) noexcept {
+		T sum = 0;
+		for (size_t index = 0; index < count; ++index)
+			sum += *(begin++);
+
+		return sum;
+	}
 
 	template <typename ITERATOR, typename T = std::iter_value_t<ITERATOR>>
 		requires (DSA::concepts::InputIterator<ITERATOR, T> && DSA::concepts::Addable<T>)

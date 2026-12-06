@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Bitwise.hpp"
-#include "../../Structures/Hashable.hpp"
+#include "../../Structures/General/Hashable.hpp"
 #include "../../Utilities/Traits.hpp"
 
 #include <bit>
@@ -11,14 +11,14 @@
 namespace Algorithms {
 
 	template <DSA::concepts::Hashable T>
-	[[nodiscard]] constexpr static auto hash(const T& value)
+	[[nodiscard]] constexpr auto hash(const T& value)
 		noexcept (noexcept(value.hash()))
 	{
 		return value.hash();
 	}
 
 	template <typename T>
-	[[nodiscard]] constexpr static auto hash_pointer(const T* value, const uintmax_t seed = 0) noexcept {
+	[[nodiscard]] constexpr auto hash_pointer(const T* value, const uintmax_t seed = 0) noexcept {
 		constexpr size_t chunkSize = sizeof(uintmax_t);
 		uintmax_t hash = seed;
 		if constexpr (constexpr size_t size = sizeof(T); Bitwise::is_multiple_of_power_of_2(size, chunkSize)) {
@@ -49,7 +49,7 @@ namespace Algorithms {
 	}
 
 	template <typename T>
-	[[nodiscard]] constexpr static auto hash(const T& value) noexcept {
+	[[nodiscard]] constexpr auto hash(const T& value) noexcept {
 		if constexpr (std::is_pointer_v<T>)
 			return hash_pointer(value);
 		else {
@@ -67,7 +67,7 @@ namespace Algorithms {
 	};
 
 	template <typename T>
-	[[nodiscard]] constexpr static auto hash(const T& value, uintmax_t seed) noexcept {
+	[[nodiscard]] constexpr auto hash(const T& value, uintmax_t seed) noexcept {
 		if constexpr (std::is_pointer_v<T>)
 			return hash_pointer(value, seed);
 		else {

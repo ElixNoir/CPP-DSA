@@ -1,46 +1,19 @@
 #pragma once
 
-#include "../../Structures/Comparable.hpp"
-
+#include "compare.hpp"
 
 namespace Algorithms::Search {
 
-    using std::size_t;
-
-    enum BinarySearchType {
-        DEFAULT,
-        LEFT,
-        RIGHT
-    };
-
-    template<BinarySearchType SEARCH_TYPE = DEFAULT, DSA::concepts::Comparable T>
-    constexpr static size_t binary_search(const T *data, size_t length, const T &key) noexcept {
-        size_t first = 0;
-        size_t last = length;
-
-        while (first < last) {
-            const size_t middle = first + ((last - first) >> 1);
-            if constexpr (SEARCH_TYPE == LEFT) {
-                if (data[middle] >= key)
-                    first = middle + 1;
-                else
-                    last = middle;
-            } else if constexpr (SEARCH_TYPE == RIGHT) {
-                if (data[middle] > key)
-                    first = middle + 1;
-                else
-                    last = middle;
-            } else {
-                if (data[middle] == key)
-                    return middle;
-                if (data[middle] < key)
-                    first = middle + 1;
-                else
-                    last = middle;
-            }
+    template <Comparison COMPARISON = Comparison::LESS_THAN, typename T>
+    const T* binary_search(const T* data, std::size_t count, const T& target) {
+        const T* base = data;
+        while (count > 1) {
+            const std::size_t half = count >> 1;
+            base += (compare<COMPARISON>(base[half - 1], target)) ? half : 0;
+            count -= half;
         }
 
-        return first;
+        return base + (count == 1 && compare<COMPARISON>(*base, target));
     }
 
 }

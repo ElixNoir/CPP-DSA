@@ -27,15 +27,16 @@ namespace Algorithms {
 			DECIMETERS,
 			HECTOMETERS,
 			KILOMETERS,
-			METERS
+			METERS,
+			MILLIMETERS
 
 		};
 
 	}
 
-	template <Metric::Length FROM, Imperial::Length TO, typename T>
+	template <Imperial::Length FROM, Metric::Length TO, typename T>
 		requires std::is_arithmetic_v<T>
-	[[nodiscard]] constexpr static T convert_unit(T from) noexcept {
+	[[nodiscard]] constexpr T convert_unit(T from) noexcept {
 		if constexpr (FROM == Imperial::Length::INCHES)
 			from /= 12;
 		else if constexpr (FROM == Imperial::Length::MILES)
@@ -52,9 +53,13 @@ namespace Algorithms {
 		if constexpr (TO == Metric::Length::HECTOMETERS)
 			return from * 0.003048;
 		if constexpr (TO == Metric::Length::KILOMETERS)
-			return from * 3048;
+			return from * 0.0003048;
 		if constexpr (TO == Metric::Length::METERS)
-			return from * .3048;
+			return from * 0.3048;
+		if constexpr (TO == Metric::Length::MILLIMETERS)
+			return from * 3048;
+
+		return 0;
 	}
 
 }

@@ -21,6 +21,7 @@ namespace Algorithms::Sorting {
 					*cursor = std::move(*(cursor - gap));
 					cursor -= gap;
 				}
+
 				*cursor = std::move(temporary);
 			}
 		}

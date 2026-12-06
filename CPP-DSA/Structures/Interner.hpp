@@ -1,6 +1,6 @@
 #pragma once
 
-#include "BuddyArena.hpp"
+#include "Arenas/BuddyArena.hpp"
 #include "../PointerHashmap.hpp"
 
 #include <memory_resource>

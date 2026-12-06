@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../../Structures/Comparable.hpp"
+#include "../../Structures/General/Comparable.hpp"
 
 namespace Algorithms {
 

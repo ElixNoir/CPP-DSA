@@ -1,18 +1,17 @@
 #pragma once
 
 #include "Math.hpp"
-#include "../../Structures/Comparable.hpp"
-#include "MathConstants.hpp"
-#include "../Memory.hpp"
+#include "../../Structures/General/Comparable.hpp"
+#include "../Memory/Memory.hpp"
 
 namespace Algorithms::Combinatorics {
 
-	constexpr static double fibonacci(const uint32_t nth) noexcept {
+	constexpr double fibonacci(const uint32_t nth) noexcept {
 		return Math::power(Constants::golden_ratio, nth) / Constants::square_root_of_5 + .5;
 	}
 
 	template <typename T>
-	constexpr static double ln_abs_gamma(const T data) noexcept {
+	constexpr double ln_abs_gamma(const T data) noexcept {
 		if constexpr (std::same_as<T, double>)
 			return lgamma(data);
 		else if constexpr (std::same_as<T, float>)
@@ -22,7 +21,7 @@ namespace Algorithms::Combinatorics {
 	}
 
 	template <typename T>
-	constexpr static double true_gamma(const T data) noexcept {
+	constexpr double true_gamma(const T data) noexcept {
 		if constexpr (std::same_as<T, double>)
 			return tgamma(data);
 		else if constexpr (std::same_as<T, float>)
@@ -31,7 +30,7 @@ namespace Algorithms::Combinatorics {
 			return tgammal(data);
 	}
 
-	constexpr static double upper_incomplete_gamma_integer(const uint32_t alpha, const double rate) noexcept {
+	constexpr double upper_incomplete_gamma_integer(const uint32_t alpha, const double rate) noexcept {
 		if (alpha <= 0 || rate < 0) return 0.0; // Domain protection
 
 		double sum = 0;
@@ -41,7 +40,7 @@ namespace Algorithms::Combinatorics {
 		return Math::exponential(ln_abs_gamma(alpha) - rate) * sum;
 	}
 
-	constexpr static uint64_t choose(const uint32_t n, uint32_t r) noexcept { //. pascal table next?
+	constexpr uint64_t choose(const uint32_t n, uint32_t r) noexcept { //. pascal table next?
 		if (r == 0 || r == n)
 			return 1;
 		if (r > (n >> 1))
@@ -55,7 +54,7 @@ namespace Algorithms::Combinatorics {
 	}
 
 	template <DSA::concepts::Comparable T>
-	constexpr static uint64_t permutation_identity_of(const T* const initial, const uint8_t length, const T* const target)
+	constexpr uint64_t permutation_identity_of(const T* const initial, const uint8_t length, const T* const target)
 		noexcept(std::is_nothrow_copy_constructible_v<T>)
 	{
 		T available[18];
@@ -80,7 +79,7 @@ namespace Algorithms::Combinatorics {
 	}
 
 	template <DSA::concepts::Comparable T>
-	constexpr static void permute(const T* const data, const uint8_t length, uint64_t identity)
+	constexpr void permute(const T* const data, const uint8_t length, uint64_t identity)
 		noexcept(std::is_nothrow_copy_constructible_v<T>)
 	{
 		T available[18];

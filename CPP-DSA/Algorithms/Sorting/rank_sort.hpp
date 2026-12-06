@@ -22,7 +22,7 @@ namespace Algorithms::Sorting {
 
 	template <bool ASCENDING = true, DSA::concepts::Comparable T>
 		requires std::is_swappable_v<T>
-	constexpr static void rank_sortdup(T* const begin, T* const end)
+	constexpr static void rank_sort_duplicated(T* const begin, T* const end)
 		noexcept (std::is_nothrow_swappable_v<T>)
 	{
 		for (T* cursor = begin; cursor != end; ++cursor) {

@@ -10,26 +10,38 @@ namespace Algorithms::NumberTheory {
 #pragma region Numeric Properties
 
 	template <typename T>
-		requires std::is_fundamental_v<T>
-	[[nodiscard]] constexpr static bool is_abundant(T value) noexcept {
-		return false; //. TO-DO
+	requires std::is_fundamental_v<T>
+	[[nodiscard]] constexpr bool is_abundant(T value) noexcept {
+		uint64_t n = 0;
+		return (!Math::to_non_negative_uint(value, n) || n < 12) ? false : Math::sum_proper_divisors(n) > n;
+	}
+
+	template <typename T, typename U>
+	requires std::is_fundamental_v<T> && std::is_fundamental_v<U>
+	[[nodiscard]] constexpr bool is_coprime(T a, U b) noexcept {
+		uint64_t x = 0, y = 0;
+		if (!Math::to_non_negative_uint(a, x) || !Math::to_non_negative_uint(b, y))
+			return false;
+
+		while (y != 0) {
+			const uint64_t rem = x % y;
+			x = y;
+			y = rem;
+		}
+
+		return x == 1;
 	}
 
 	template <typename T>
 		requires std::is_fundamental_v<T>
-	[[nodiscard]] constexpr static bool is_coprime(T value) noexcept {
-		return false; //. TO-DO
+	[[nodiscard]] constexpr bool is_deficient(T value) noexcept {
+		uint64_t n = 0;
+		return (!Math::to_non_negative_uint(value, n) || n == 0) ? false : Math::sum_proper_divisors(n) < n;
 	}
 
 	template <typename T>
 		requires std::is_fundamental_v<T>
-	[[nodiscard]] constexpr static bool is_deficient(T value) noexcept {
-		return false; //. TO-DO
-	}
-
-	template <typename T>
-		requires std::is_fundamental_v<T>
-	[[nodiscard]] constexpr static bool is_even(T value) noexcept {
+	[[nodiscard]] constexpr bool is_even(T value) noexcept {
 		if constexpr (std::is_floating_point_v<T>)
 			return value % 2 == 0;
 		else
@@ -38,12 +50,34 @@ namespace Algorithms::NumberTheory {
 
 	template <typename T>
 		requires std::is_fundamental_v<T>
-	[[nodiscard]] constexpr static bool is_fibonnaci(T value) noexcept {
-		return false; //. TO-DO
+	[[nodiscard]] constexpr bool is_factorial(T value) noexcept {
+		for (auto i : Constants::Factorials)
+			if (value == i)
+				return true;
+
+		return false;
+	}
+
+	template <typename T>
+		requires std::is_fundamental_v<T>
+	[[nodiscard]] constexpr bool is_fibonacci(T value) noexcept {
+		uint64_t n = 0;
+		if (!Math::to_non_negative_uint(value, n))
+			return false;
+
+		// Iterative generation avoids 5*n^2 overflow and executes at most 93 iterations for uint64_t
+		uint64_t a = 0, b = 1;
+		while (a < n) {
+			const uint64_t next = a + b;
+			a = b;
+			b = next;
+		}
+
+		return a == n;
 	}
 
 	template <std::integral T, bool SAFE = false>
-	[[nodiscard]] constexpr static bool is_multiple_of(T value, T base)
+	[[nodiscard]] constexpr bool is_multiple_of(T value, T base)
 		noexcept (SAFE)
 	{
 		if constexpr (SAFE)
@@ -54,7 +88,7 @@ namespace Algorithms::NumberTheory {
 
 	template <typename T>
 		requires std::is_fundamental_v<T>
-	[[nodiscard]] constexpr static bool is_natural(T value) noexcept {
+	[[nodiscard]] constexpr bool is_natural(T value) noexcept {
 		if constexpr (std::is_floating_point_v<T>)
 			return value >= 1 && value % 1 == 0;
 		else
@@ -63,25 +97,41 @@ namespace Algorithms::NumberTheory {
 
 	template <typename T>
 		requires std::is_fundamental_v<T>
-	[[nodiscard]] constexpr static bool is_odd(T value) noexcept {
+	[[nodiscard]] constexpr bool is_odd(T value) noexcept {
 		return !is_even(value);
 	}
 
 	template <typename T>
 		requires std::is_fundamental_v<T>
-	[[nodiscard]] constexpr static bool is_palindromic(T value) noexcept {
-		return false; //. TO-DO
+	[[nodiscard]] constexpr bool is_palindromic(T value) noexcept {
+		uint64_t n = 0;
+		if (!Math::to_non_negative_uint(value, n))
+			return false;
+		if (n < 10)
+			return true;
+		if (n % 10 == 0)
+			return false;
+
+		uint64_t reversed_half = 0;
+		while (n > reversed_half) {
+			reversed_half = reversed_half * 10 + (n % 10);
+			n /= 10;
+		}
+
+		return (n == reversed_half) || (n == reversed_half / 10);
+	}
+
+
+	template <typename T>
+		requires std::is_fundamental_v<T>
+	[[nodiscard]] constexpr bool is_perfect(T value) noexcept {
+		uint64_t n = 0;
+		return (!Math::to_non_negative_uint(value, n) || n < 6) ? false : Math::sum_proper_divisors(n) == n;
 	}
 
 	template <typename T>
 		requires std::is_fundamental_v<T>
-	[[nodiscard]] constexpr static bool is_perfect(T value) noexcept {
-		return false; //. TO-DO
-	}
-
-	template <typename T>
-		requires std::is_fundamental_v<T>
-	[[nodiscard]] constexpr static bool is_prime(T value) noexcept { //. sieve next?
+	[[nodiscard]] constexpr bool is_prime(T value) noexcept { //. sieve next?
 		if (value <= 1)
 			return false;
 		if (value <= 3)
@@ -98,7 +148,7 @@ namespace Algorithms::NumberTheory {
 
 	template <typename T>
 		requires std::is_fundamental_v<T>
-	[[nodiscard]] constexpr static bool is_rational(T value) noexcept {
+	[[nodiscard]] constexpr bool is_rational(T value) noexcept {
 		if constexpr (std::is_floating_point_v<T>)
 			return value % 1 != 0;
 		else
@@ -107,7 +157,7 @@ namespace Algorithms::NumberTheory {
 
 	template <typename T>
 		requires std::is_fundamental_v<T>
-	[[nodiscard]] constexpr static bool is_signed(T value) noexcept {
+	[[nodiscard]] constexpr bool is_signed(T value) noexcept {
 		if constexpr (std::is_unsigned_v<T>)
 			return false;
 		else
@@ -116,7 +166,7 @@ namespace Algorithms::NumberTheory {
 
 	template <typename T>
 		requires std::is_fundamental_v<T>
-	[[nodiscard]] constexpr static bool is_unsigned(T value) noexcept {
+	[[nodiscard]] constexpr bool is_unsigned(T value) noexcept {
 		if constexpr (std::is_signed_v<T>)
 			return value >= 0;
 		else
@@ -125,7 +175,7 @@ namespace Algorithms::NumberTheory {
 
 	template <typename T>
 		requires std::is_fundamental_v<T>
-	[[nodiscard]] constexpr static bool is_whole(T value) noexcept {
+	[[nodiscard]] constexpr bool is_whole(T value) noexcept {
 		if constexpr (std::is_floating_point_v<T>)
 			return value % 1 == 0;
 		else if constexpr (std::is_signed_v<T>)
@@ -136,19 +186,21 @@ namespace Algorithms::NumberTheory {
 
 	template <typename T>
 		requires std::is_fundamental_v<T>
-	[[nodiscard]] constexpr static auto magnitude_of(T value) noexcept {
-		return std::abs(value);
+	[[nodiscard]] constexpr auto magnitude_of(T value) noexcept {
+		return Math::absolute_value(value);
 	}
 
 #pragma endregion
 
+#pragma region Greatest Common Divisor
+
 	template <std::integral T, auto gcd_callback>
-	constexpr static T gcd(T dividend, T divisor) noexcept {
+	constexpr T gcd(T dividend, T divisor) noexcept {
 		return gcd_callback(dividend, divisor);
 	}
 
 	template <std::integral T, auto gcd_callback>
-	constexpr static T gcd(T* arguments, const size_t length) noexcept {
+	constexpr T gcd(T* arguments, const size_t length) noexcept {
 		T gcd = arguments[0];
 		for (size_t index = 1; index < length; ++index)
 			gcd = gcd_callback(gcd, arguments[index]);
@@ -157,7 +209,7 @@ namespace Algorithms::NumberTheory {
 	}
 
 	template <std::integral T>
-	constexpr static T gcd_binary(T dividend, T divisor) noexcept {
+	constexpr T gcd_binary(T dividend, T divisor) noexcept {
 		if (dividend == 0)
 			return divisor;
 		if (divisor == 0)
@@ -175,7 +227,7 @@ namespace Algorithms::NumberTheory {
 	}
 
 	template <std::integral T>
-	constexpr static T gcd_euclidean(T dividend, T divisor) noexcept {
+	constexpr T gcd_euclidean(T dividend, T divisor) noexcept {
 		while (dividend) {
 			T t = divisor;
 			divisor = dividend % divisor;
@@ -185,7 +237,9 @@ namespace Algorithms::NumberTheory {
 		return dividend;
 	}
 
-	constexpr static double harmonic_sum(const size_t n) noexcept {
+#pragma endregion
+
+	constexpr double harmonic_sum(const size_t n) noexcept {
 		const size_t square = n * n;
 		const size_t square2 = square * square;
 		return Math::natural_logarithm(n)
@@ -196,13 +250,15 @@ namespace Algorithms::NumberTheory {
 		       + Constants::euler_mascheroni_constant;
 	}
 
+#pragma region Least Common Multiple
+
 	template <std::integral T, auto gcd_callback>
-	constexpr static T lcm(const T dividend, const T divisor) noexcept {
+	constexpr T lcm(const T dividend, const T divisor) noexcept {
 		return dividend * divisor / gcd_callback(dividend, divisor);
 	}
 
 	template <std::integral T, auto gcd_callback>
-	constexpr static T lcm(T* arguments, const size_t length) noexcept {
+	constexpr T lcm(T* const arguments, const size_t length) noexcept {
 		T lcm = arguments[0];
 		for (size_t index = 1; index < length; ++index) {
 			T value = arguments[index];
@@ -212,8 +268,10 @@ namespace Algorithms::NumberTheory {
 		return lcm;
 	}
 
+#pragma endregion
+
 	template <std::unsigned_integral T, std::unsigned_integral U>
-	constexpr static void load_euler_totient(T* golden_ratio, const U* primes, const uint64_t* sieve, const U end, const U start = 3) noexcept {
+	constexpr void load_euler_totient(T* const golden_ratio, const U* primes, const uint64_t* sieve, const U end, const U start = 3) noexcept {
 		for (U integer = start | 1; integer <= end; integer += 2) {
 			if (!((sieve[integer >> 6] >> (integer & 0x3F)) & 1ULL))
 				continue;
@@ -223,7 +281,7 @@ namespace Algorithms::NumberTheory {
 	}
 
 	template<std::unsigned_integral T>
-	constexpr static size_t load_primes(T* primes, const uint64_t* sieve, const T end, const T start = 3) noexcept {
+	constexpr size_t load_primes(T* const primes, const uint64_t* sieve, const T end, const T start = 3) noexcept {
 		size_t top = 0;
 		for (T integer = start | 1; integer <= end; integer += 2)
 			if ((sieve[integer >> 6] >> (integer & 0x3F)) & 1ULL)
@@ -231,7 +289,7 @@ namespace Algorithms::NumberTheory {
 		return top;
 	}
 
-	constexpr static void load_primes_sieve(uint64_t* sieve, const size_t end, const size_t start = 3) noexcept {
+	constexpr void load_primes_sieve(uint64_t* const sieve, const size_t end, const size_t start = 3) noexcept {
 		sieve[0] |= 4;
 		for (size_t integer = start | 1; integer * integer <= end; integer += 2) {
 			if (!((sieve[integer >> 6] >> (integer & 0x3F)) & 1ULL))

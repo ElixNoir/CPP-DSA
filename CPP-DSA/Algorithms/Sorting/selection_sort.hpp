@@ -1,13 +1,13 @@
 #pragma once
 
 #include "../compare.hpp"
-#include "../swap.hpp"
+#include "../Memory/swap.hpp"
 
 namespace Algorithms::Sorting {
 
 	template <bool ASCENDING = true, DSA::concepts::Comparable T>
 		requires std::is_swappable_v<T>
-	void selection_sort(T* begin, const T* const end)
+	constexpr void selection_sort(T* begin, const T* const end)
 		noexcept (std::is_nothrow_swappable_v<T>)
 	{
 		for (; begin < end; ++begin) {

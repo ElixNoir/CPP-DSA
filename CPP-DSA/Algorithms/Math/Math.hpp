@@ -1,7 +1,7 @@
 #pragma once
 
 #include "MathConstants.hpp"
-#include "../../Structures/Multipliable.hpp"
+#include "../../Structures/General/Multipliable.hpp"
 #include "../../Utilities/Traits.hpp"
 
 #include <cmath>
@@ -128,6 +128,34 @@ namespace Algorithms::Math {
 			}
 		}
 		return std::trunc(value);
+	}
+
+	// Normalize any fundamental type into an unsigned 64-bit integer if it represents a non-negative integer
+	template <typename T>
+	constexpr bool to_non_negative_uint(T value, uint64_t& out) noexcept {
+		if constexpr (std::is_same_v<std::remove_cv_t<T>, bool> || std::is_void_v<T> || std::is_null_pointer_v<T>) {
+			return false;
+		} else if constexpr (std::is_floating_point_v<T>) {
+			if (value < T{0} || value != value)
+				return false; // negative or NaN
+
+			const auto truncated = static_cast<uint64_t>(value);
+
+			if (static_cast<T>(truncated) != value)
+				return false; // has fractional part or overflows uint64_t
+
+			out = truncated;
+
+			return true;
+		} else {
+			if constexpr (std::is_signed_v<T>)
+				if (value < 0)
+					return false;
+
+			out = static_cast<uint64_t>(value);
+
+			return true;
+		}
 	}
 
 #pragma region e
@@ -481,5 +509,23 @@ namespace Algorithms::Math {
 	}
 
 #pragma endregion
+
+	constexpr uint64_t sum_proper_divisors(const uint64_t value) noexcept {
+		if (value <= 1)
+			return 0;
+
+		uint64_t sum = 1; // 1 is always a proper divisor for n > 1
+
+		const uint64_t root = square_root(value);
+		for (uint64_t i = 2; i <= root; ++i) {
+			if (value % i == 0) {
+				sum += i;
+				if (const uint64_t pair = value / i; pair != i)
+					sum += pair;
+			}
+		}
+
+		return sum;
+	}
 
 }

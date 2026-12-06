@@ -1,12 +1,13 @@
 #pragma once
 
+#include <algorithm>
 #include <type_traits>
 
 namespace Algorithms {
 
 	template <typename T>
 		requires std::is_swappable_v<T>
-	constexpr static void swap(T& a, T& b)
+	constexpr void swap(T& a, T& b)
 		noexcept (std::is_nothrow_swappable_v<T>)
 	{
 		T temp = std::move(a);
@@ -16,16 +17,16 @@ namespace Algorithms {
 
 	template <typename T>
 		requires std::is_swappable_v<T>
-	constexpr static void swap_many(T* a, T* b, size_t length)
+	constexpr void swap_many(T* a, T* b, const size_t count)
 		noexcept (std::is_nothrow_swappable_v<T>)
 	{
-		for (size_t i = 0; i < length; ++i)
+		for (std::size_t i = 0; i < count; ++i)
 			swap(a[i], b[i]);
 	}
 
 	template <typename T>
 		requires std::is_swappable_v<T>
-	constexpr static void swap_many(T* begin, const T* const end, T* other)
+	constexpr void swap_many(T* begin, const T* const end, T* other)
 		noexcept (std::is_nothrow_swappable_v<T>)
 	{
 		while (begin != end)
@@ -33,7 +34,7 @@ namespace Algorithms {
 	}
 
 	template <typename T>
-	constexpr static void swap_if(T& a, T& b, bool condition) noexcept
+	constexpr void swap_if(T& a, T& b, const bool condition) noexcept
 		requires std::is_fundamental_v<T>
 	{ // branchless
 		T d = (a ^ b) & -static_cast<T>(condition);
@@ -43,7 +44,7 @@ namespace Algorithms {
 
 	template <typename T>
 		requires std::is_swappable_v<T>
-	constexpr static void swap_if(T& a, T& b, bool condition)
+	constexpr void swap_if(T& a, T& b, const bool condition)
 		noexcept (std::is_nothrow_swappable_v<T>)
 		requires (!std::is_fundamental_v<T>)
 	{
@@ -53,7 +54,7 @@ namespace Algorithms {
 
 	template <auto CONDITION_FUNCTION, typename T>
 		requires std::is_invocable_r_v<bool, decltype(CONDITION_FUNCTION), const T&, const T&>
-	constexpr static void swap_if(T& a, T& b)
+	constexpr void swap_if(T& a, T& b)
 		noexcept (std::is_nothrow_swappable_v<T>)
 	{
 		swap_if(a, b, CONDITION_FUNCTION(a, b));
@@ -61,16 +62,16 @@ namespace Algorithms {
 
 	template <auto CONDITION_FUNCTION, typename T>
 		requires std::is_invocable_r_v<bool, decltype(CONDITION_FUNCTION), const T&, const T&>
-	constexpr static void swap_if_many(T* a, T* b, size_t length)
+	constexpr void swap_if_many(T* a, T* b, const size_t count)
 		noexcept (std::is_nothrow_swappable_v<T>)
 	{
-		for (size_t i = 0; i < length; ++i)
-			swap_if<CONDITION_FUNCTION>(a[i], b[i]);
+		for (size_t index = 0; index < count; ++index)
+			swap_if<CONDITION_FUNCTION>(a[index], b[index]);
 	}
 
 	template <auto CONDITION_FUNCTION, typename T>
 		requires std::is_invocable_r_v<bool, decltype(CONDITION_FUNCTION), const T&, const T&>
-	constexpr static void swap_if_many(T* begin, const T* const end, T* other)
+	constexpr void swap_if_many(T* begin, const T* const end, T* other)
 		noexcept (std::is_nothrow_swappable_v<T>)
 	{
 		while (begin != end)
