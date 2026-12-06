@@ -99,6 +99,7 @@ public:
 - If a condition expression does not fit on the screen, make it fit on the screen.
 
 ## Functions
+- `lowercase_snake`.
 - All functions that can be `const`, should be `const`.
 - All functions that can be `constexpr`, should be `constexpr`, unless it is actually true in every case that it never is constant evaluated.
 - All functions that can be `noexcept`, should be `noexcept`, even if it requires some type gymnastics to make it correct.
@@ -123,6 +124,15 @@ void mutate_something(
 ```
 
 ## Variables
-- All variables that can be `const`, should be `const`, unless doing so requires an unnecessary lambda in initialization such as with different initial values upon constant evaluation.
+- `lowercase_snake` for properties.
+- `camelCase` for nested variables.
+- `PascalCase` for types.
+- `UPPERCASE_SNAKE` for template arguments.
+- `UPPERCASE_SNAKE_` for redeclared template arguments.
+- All variables that shouldn't be `constexpr` but can be `const`, should be `const`, unless doing so requires an unnecessary lambda in initialization such as with different initial values upon constant evaluation.
 - **ANY** function whose result is used more than one time in an operation should have that result stored in a constant variable.  This is just good practice and handles even future mishaps.  Likewise, all results of expensive operations should be stored for reuse.
-- Variables should rarely be named in extremely terse ways (i.e., 'a', 'b', 'dst', 'src') because it is not always easy for the reader to understand the purpose of something just by looking at a name.
+- Variables should always be as close to their site(s) of usage as possible.  If a variable is only used once, it probably does not need to exist.
+- Variables should rarely be named in extremely terse ways (i.e., 'a', 'b', 'dst', 'src') because it is not always easy for the reader to understand the purpose of something just by looking at a name.  If it happens to be something that isn't used outside a loop counter, an underscore ('_') is acceptable, but otherwise 'i' is the go-to for when it is not used as an "index".
+
+## Namespaces
+- Namespaces should have nested namespaces such as "concepts" or "traits" where applicable.  This is a clean separation.
