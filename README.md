@@ -1,0 +1,1 @@
+This is more like a reference Hot Wheels collection than anything else.  If you have any feedback on bugs, documentation, features, optimization, variants, or other general things I can add, please let me know.  You may contact me on Discord.  My username is `comt`.
