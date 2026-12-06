@@ -1,7 +1,7 @@
 #pragma once
 
-#include "../BinaryTree.hpp"
-#include "../KeyValuePair.hpp"
+#include "BinaryTree.hpp"
+#include "../General/KeyValuePair.hpp"
 
 namespace DSA {
 

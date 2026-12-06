@@ -28,9 +28,9 @@ namespace DSA {
 
 		[[nodiscard]] constexpr Self absolute() const noexcept {
 			return Self{
-				.x = Math::absolute_value(x),
-				.y = Math::absolute_value(y),
-				.z = Math::absolute_value(z)
+				.x = Algorithms::Math::absolute_value(x),
+				.y = Algorithms::Math::absolute_value(y),
+				.z = Algorithms::Math::absolute_value(z)
 			};
 		}
 
@@ -62,28 +62,28 @@ namespace DSA {
 
 		[[nodiscard]] constexpr Self sign_numbers() const noexcept {
 			return Self{
-				.x = Math::sign_number(x),
-				.y = Math::sign_number(y),
-				.z = Math::sign_number(z)
+				.x = Algorithms::Math::sign_number(x),
+				.y = Algorithms::Math::sign_number(y),
+				.z = Algorithms::Math::sign_number(z)
 			};
 		}
 
 #pragma region Checks
 
 		[[nodiscard]] constexpr bool is_approximately_equal_to(const Self other, const T epsilon = static_cast<T>(1e-5)) const noexcept {
-			return Math::absolute_value(x - other.x) <= epsilon
-				&& Math::absolute_value(y - other.y) <= epsilon
-				&& Math::absolute_value(z - other.z) <= epsilon;
+			return Algorithms::Math::absolute_value(x - other.x) <= epsilon
+				&& Algorithms::Math::absolute_value(y - other.y) <= epsilon
+				&& Algorithms::Math::absolute_value(z - other.z) <= epsilon;
 		}
 
 		[[nodiscard]] constexpr bool is_finite() const noexcept {
-			return Math::is_finite(x)
-				& Math::is_finite(y)
-				& Math::is_finite(z);
+			return Algorithms::Math::is_finite(x)
+				& Algorithms::Math::is_finite(y)
+				& Algorithms::Math::is_finite(z);
 		}
 
 		[[nodiscard]] constexpr bool is_normalized(const T epsilon = static_cast<T>(1e-5)) const noexcept {
-			return Math::absolute_value(squared_magnitude() - T(1)) <= epsilon;
+			return Algorithms::Math::absolute_value(squared_magnitude() - T(1)) <= epsilon;
 		}
 
 		[[nodiscard]] constexpr bool is_parallel_to(const Self other, const T epsilon = static_cast<T>(1e-5)) const noexcept {
@@ -91,7 +91,7 @@ namespace DSA {
 		}
 
 		[[nodiscard]] constexpr bool is_perpendicular_to(const Self other, const T epsilon = static_cast<T>(1e-5)) const noexcept {
-			return Math::absolute_value(dot_product(other)) <= epsilon;
+			return Algorithms::Math::absolute_value(dot_product(other)) <= epsilon;
 		}
 
 		[[nodiscard]] constexpr bool is_zero() const noexcept {
@@ -141,25 +141,25 @@ namespace DSA {
 		}
 
 		[[nodiscard]] constexpr T chebyshev_magnitude() const noexcept {
-			const T ax = Math::absolute_value(x);
-			const T ay = Math::absolute_value(y);
-			const T az = Math::absolute_value(z);
+			const T ax = Algorithms::Math::absolute_value(x);
+			const T ay = Algorithms::Math::absolute_value(y);
+			const T az = Algorithms::Math::absolute_value(z);
 			const T xy = ax > ay ? ax : ay;
 			return xy > az ? xy : az;
 		}
 
 		[[nodiscard]] constexpr auto distance_from(const Self other) const noexcept {
-			return Math::square_root(squared_distance_from(other));
+			return Algorithms::Math::square_root(squared_distance_from(other));
 		}
 
 		[[nodiscard]] constexpr auto magnitude() const noexcept {
-			return Math::square_root(squared_magnitude());
+			return Algorithms::Math::square_root(squared_magnitude());
 		}
 
 		[[nodiscard]] constexpr auto manhattan_magnitude() const noexcept {
-			return Math::absolute_value(x)
-				+ Math::absolute_value(y)
-				+ Math::absolute_value(z);
+			return Algorithms::Math::absolute_value(x)
+				+ Algorithms::Math::absolute_value(y)
+				+ Algorithms::Math::absolute_value(z);
 		}
 
 		[[nodiscard]] constexpr Self normalize() const noexcept {
@@ -167,7 +167,7 @@ namespace DSA {
 		}
 
 		[[nodiscard]] constexpr auto squared_distance_from(const Self other) const noexcept {
-			return Math::square(x - other.x) + Math::square(y - other.y) + Math::square(z - other.z);
+			return Algorithms::Math::square(x - other.x) + Algorithms::Math::square(y - other.y) + Algorithms::Math::square(z - other.z);
 		}
 
 		[[nodiscard]] constexpr T squared_magnitude() const noexcept {
@@ -183,7 +183,7 @@ namespace DSA {
 #pragma region Reflection
 
 		[[nodiscard]] constexpr Self arbitrary_perpendicular() const noexcept {
-			return cross_product(Math::absolute_value(x) < Math::absolute_value(y)
+			return cross_product(Algorithms::Math::absolute_value(x) < Algorithms::Math::absolute_value(y)
 				? Self{ .x = 1, .y = 0, .z = 0 } : Self{ .x = 0, .y = 1, .z = 0 });
 		}
 
@@ -209,13 +209,13 @@ namespace DSA {
 #pragma region Rotation
 
 		[[nodiscard]] constexpr auto angle_to(const Self other) const noexcept {
-			return Math::arccosine(dot_product(other) / (magnitude() * other.magnitude()));
+			return Algorithms::Math::arccosine(dot_product(other) / (magnitude() * other.magnitude()));
 		}
 
 		template <std::floating_point U>
 		[[nodiscard]] constexpr Self rotate_x(const U angle) const noexcept {
-			const auto c = Math::cosine(angle);
-			const auto s = Math::sine(angle);
+			const auto c = Algorithms::Math::cosine(angle);
+			const auto s = Algorithms::Math::sine(angle);
 			return Self{
 				.x = x,
 				.y = y * c - z * s,
@@ -225,8 +225,8 @@ namespace DSA {
 
 		template <std::floating_point U>
 		[[nodiscard]] constexpr Self rotate_y(const U angle) const noexcept {
-			const auto c = Math::cosine(angle);
-			const auto s = Math::sine(angle);
+			const auto c = Algorithms::Math::cosine(angle);
+			const auto s = Algorithms::Math::sine(angle);
 			return Self{
 				.x = x * c + z * s,
 				.y = y,
@@ -236,8 +236,8 @@ namespace DSA {
 
 		template <std::floating_point U>
 		[[nodiscard]] constexpr Self rotate_z(const U angle) const noexcept {
-			const auto c = Math::cosine(angle);
-			const auto s = Math::sine(angle);
+			const auto c = Algorithms::Math::cosine(angle);
+			const auto s = Algorithms::Math::sine(angle);
 			return Self{
 				.x = x * c - y * s,
 				.y = x * s + y * c,
@@ -248,8 +248,8 @@ namespace DSA {
 		// Axis must be normalized.
 		template <std::floating_point U>
 		[[nodiscard]] constexpr Self rotate(const U angle, const Self axis) const noexcept {
-			const auto c = Math::cosine(angle);
-			const auto s = Math::sine(angle);
+			const auto c = Algorithms::Math::cosine(angle);
+			const auto s = Algorithms::Math::sine(angle);
 			return *this * c
 				+ axis.cross_product(*this) * s
 				+ axis * (axis.dot_product(*this) * (T(1) - c));
@@ -262,9 +262,9 @@ namespace DSA {
 		[[nodiscard]] constexpr Self ceiling() const noexcept {
 			if constexpr (std::is_floating_point_v<T>)
 				return Self{
-					.x = Math::ceiling(x),
-					.y = Math::ceiling(y),
-					.z = Math::ceiling(z)
+					.x = Algorithms::Math::ceiling(x),
+					.y = Algorithms::Math::ceiling(y),
+					.z = Algorithms::Math::ceiling(z)
 				};
 			else
 				return *this;
@@ -277,9 +277,9 @@ namespace DSA {
 		[[nodiscard]] constexpr Self floor() const noexcept {
 			if constexpr (std::is_floating_point_v<T>)
 				return Self{
-					.x = Math::floor(x),
-					.y = Math::floor(y),
-					.z = Math::floor(z)
+					.x = Algorithms::Math::floor(x),
+					.y = Algorithms::Math::floor(y),
+					.z = Algorithms::Math::floor(z)
 				};
 			else
 				return *this;
@@ -318,9 +318,9 @@ namespace DSA {
 		[[nodiscard]] constexpr Self snap(const T xScalar, const T yScalar, const T zScalar) const noexcept {
 			if constexpr (std::is_floating_point_v<T>)
 				return Self{
-					.x = Math::round(x / xScalar) * xScalar,
-					.y = Math::round(y / yScalar) * yScalar,
-					.z = Math::round(z / zScalar) * zScalar
+					.x = Algorithms::Math::round(x / xScalar) * xScalar,
+					.y = Algorithms::Math::round(y / yScalar) * yScalar,
+					.z = Algorithms::Math::round(z / zScalar) * zScalar
 				};
 			else
 				return *this;
@@ -329,9 +329,9 @@ namespace DSA {
 		[[nodiscard]] constexpr Self truncate() const noexcept {
 			if constexpr (std::is_floating_point_v<T>)
 				return Self{
-					.x = Math::truncate(x),
-					.y = Math::truncate(y),
-					.z = Math::truncate(z)
+					.x = Algorithms::Math::truncate(x),
+					.y = Algorithms::Math::truncate(y),
+					.z = Algorithms::Math::truncate(z)
 				};
 			else
 				return *this;

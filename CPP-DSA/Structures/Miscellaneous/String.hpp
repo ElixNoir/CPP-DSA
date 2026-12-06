@@ -35,7 +35,7 @@ namespace DSA {
 		}
 
 		[[nodiscard]] constexpr auto hash() const noexcept {
-			return hash_pointer(reinterpret_cast<std::byte*>(data));
+			return Algorithms::hash_pointer(reinterpret_cast<std::byte*>(data));
 		}
 
 #pragma endregion

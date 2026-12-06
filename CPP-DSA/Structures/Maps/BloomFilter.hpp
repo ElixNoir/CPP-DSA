@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../Bitmask.hpp"
+#include "../Miscellaneous/Bitmask.hpp"
 #include "../General/Collection.hpp"
 #include "../../Algorithms/Memory/hash.hpp"
 
@@ -24,7 +24,7 @@ namespace DSA {
 		INDEX bucket_count = 0;
 		INDEX hash_count = 0;
 
-		T* data;
+		T* data = nullptr;
 
 #pragma endregion
 

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "../../Algorithms/Math/Aggregation.hpp"
-#include "../Bitset.hpp"
+#include "../Lists/Bitset.hpp"
 #include "../General/Collection.hpp"
 #include "../../Algorithms/Memory/hash.hpp"
 #include "../../Algorithms/Math/Math.hpp"
@@ -82,7 +82,13 @@ namespace DSA {
 		 
 	public:
 
-#pragma region Constructors & Destructors
+#pragma region Constructors
+
+		using Base::Base;
+
+#pragma endregion
+
+#pragma region Destructors
 
 		~PointerHashmap() noexcept = default;
 

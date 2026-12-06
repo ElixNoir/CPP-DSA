@@ -234,6 +234,17 @@ namespace DSA {
 
 #pragma endregion
 
+#pragma region Operators
+
+		friend std::ostream& operator<<(std::ostream& ostream, const Stack& t) {
+			for (auto& value : t)
+				ostream << value << '\n';
+
+			return ostream;
+		}
+
+#pragma endregion
+
 #pragma endregion
 
 	};

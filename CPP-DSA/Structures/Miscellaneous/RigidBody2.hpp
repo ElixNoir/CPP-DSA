@@ -251,22 +251,23 @@ function Module.update_Circle_AABB(self: RigidBody)
 end
 */
 
-template <typename T, std::floating_point U>
+template<typename T, std::floating_point U>
 class RigidBody {
 protected:
 
-  using Vector = DSA::Vector2<T>;
-  using Self = RigidBody;
+    using Vector = DSA::Vector2<T>;
+    using Self = RigidBody;
 
 #pragma region Properties
 
-  U angle, angular_velocity;
-  U friction_kinetic, friction_static;
-  U inertia, inverse_inertia;
-  U mass, inverse_mass;
-  Vector position;
-  Vector velocity;
-  bool active = true;
+    U angle, angular_velocity;
+    U friction_kinetic, friction_static;
+    U inertia, inverse_inertia;
+    U mass, inverse_mass;
+    Vector position;
+    Vector velocity;
+	Manifold manifold;
+    bool active = true;
 
 #pragma endregion
 
@@ -274,209 +275,209 @@ public:
 
 #pragma region Methods
 
-  template <std::floating_point DELTA_TIME>
-  constexpr void apply_force(const Vector force, const DELTA_TIME deltaTime) noexcept {
-    velocity.x += force.x * mass_inverse * deltaTime;
-    velocity.y += force.y * mass_inverse * deltaTime;
-    active = false;
-    //active_timer = 0;
-  }
-  
-  constexpr void apply_impulse(const Vector impulse, const Vector impulsePosition) noexcept {
-    angular_velocity += (impulsePosition.x - position.x) * impulse.y - (impulsePosition.y - position.y) * impulse.x;
-  	velocity.x += impulse.x * mass_inverse;
-  	velocity.y += impulse.y * mass_inverse;
-  	active = false;
-    //active_timer = 0;
-  }
-
-  [[nodiscard]] constexpr static RigidBody new_circle(const U radius) noexcept {
-    return Self{ 0, 0, .5, .3, 1, 1, 1, 1, {}, {}, true };
-		//Vertices = {radius},
-		//update_AABB = Module.update_Circle_AABB,
-		//_AABB_Minimum_X = 0, _AABB_Minimum_Y = 0,
-		//_AABB_Maximum_X = 0, _AABB_Maximum_Y = 0,
-		//_Island_Identity = 0,
-		//_Index = 0
-  }
-
-  [[nodiscard]] constexpr bool collide_circle_circle(const Self other) noexcept {
-    const auto combinedRadius = radius + other.radius;
-    const auto distanceSquared = position.distance_squared_from(other.position);
-  	if (distanceSquared >= combinedRadius * combinedRadius)
-  		return false;
-  
-    const auto distance = Algorithms::Math::square_root(distanceSquared);
-  	if (distance < 1e-9) {
-      manifold.Contact1.x = position.x + radius;
-      manifold.Contact1.y = position.y;
-      manifold.Contact_Normal = { 1, 0 };
-      manifold.Contact_Count = 1;
-  		manifold.Penetration = combinedRadius
+    template<std::floating_point DELTA_TIME>
+    constexpr void apply_force(const Vector force, const DELTA_TIME deltaTime) noexcept {
+        velocity.x += force.x * inverse_mass * deltaTime;
+        velocity.y += force.y * inverse_mass * deltaTime;
+        active = false;
+        //active_timer = 0;
     }
-  	else {
-  		const auto inverseDistance = 1.0 / distance;
-  		manifold.Contact_Normal = { delta_X * inverseDistance, delta_Y * inverseDistance };
-      manifold.Contact1.x = self.Position.x + manifold_Contact_Normal_X * radius;
-  	  manifold.Contact1.y = self.Position.y + manifold_Contact_Normal_Y * radius;
-      manifold.Contact_Count = 1;
-  		manifold.Penetration = combinedRadius - distance;
+
+    constexpr void apply_impulse(const Vector impulse, const Vector impulsePosition) noexcept {
+        angular_velocity += (impulsePosition.x - position.x) * impulse.y - (impulsePosition.y - position.y) * impulse.x;
+        velocity.x += impulse.x * inverse_mass;
+        velocity.y += impulse.y * inverse_mass;
+        active = false;
+        //active_timer = 0;
     }
-  
-  	return true;
-  }
 
-  [[nodiscard]] constexpr bool collide_polygon(const Self other, const Manifold manifold) noexcept {
-    const auto va = world_vertices();
-    const auto vb = other.world_vertices();
+    [[nodiscard]] constexpr static RigidBody new_circle(const U radius) noexcept {
+        return Self{0, 0, .5, .3, 1, 1, 1, 1, {}, {}, true};
+        //Vertices = {radius},
+        //update_AABB = Module.update_Circle_AABB,
+        //_AABB_Minimum_X = 0, _AABB_Minimum_Y = 0,
+        //_AABB_Maximum_X = 0, _AABB_Maximum_Y = 0,
+        //_Island_Identity = 0,
+        //_Index = 0
+    }
 
-    //const auto sepA, nxA, nyA, edgeA = findAxis(va, vb);
-    if (sepA > 0)
-      return false;
+    [[nodiscard]] constexpr bool collide_circle_circle(const Self other) noexcept {
+        const auto combinedRadius = radius + other.radius;
+        const auto distanceSquared = position.distance_squared_from(other.position);
+        if (distanceSquared >= combinedRadius * combinedRadius)
+            return false;
 
-    //const auto sepB, nxB, nyB, edgeB = findAxis(vb, va);
-    if (sepB > 0)
-      return false;
+        const auto distance = Algorithms::Math::square_root(distanceSquared);
+        if (distance < 1e-9) {
+            manifold.contact1.x = position.x + radius;
+            manifold.contact1.y = position.y;
+            manifold.contact_normal = {1, 0};
+            manifold.contact_count = 1;
+            manifold.penetration = combinedRadius;
+        } else {
+            const auto inverseDistance = 1.0 / distance;
+            manifold.contact_normal = { delta_X * inverseDistance, delta_Y * inverseDistance };
+            manifold.contact1.x = position.x + manifold.contact_normal.x * radius;
+            manifold.contact1.y = position.y + manifold.contact_normal.y * radius;
+            manifold.contact_count = 1;
+            manifold.penetration = combinedRadius - distance;
+        }
 
-    /*
-    local refVerts, incVerts
-  	local refEdge
-  	local nx, ny
+        return true;
+    }
+
+	/*
+    [[nodiscard]] constexpr bool collide_polygon(const Self other, const Manifold manifold) noexcept {
+        const auto va = world_vertices();
+        const auto vb = other.world_vertices();
+
+        //const auto sepA, nxA, nyA, edgeA = findAxis(va, vb);
+        if (sepA > 0)
+            return false;
+
+        //const auto sepB, nxB, nyB, edgeB = findAxis(vb, va);
+        if (sepB > 0)
+            return false;
+
+        local refVerts, incVerts
+        local refEdge
+        local nx, ny
+
+        if (sepA > sepB) {
+            incrementVertices = vb;
+            referenceVertices = va;
+            referenceEdge = edgeA;
+            nx = nxa;
+            ny = nya;
+        } else {
+            incrementVertices = va;
+            referenceVertices = vb;
+            referenceEdge = edgeB;
+            nx = -nxb;
+            ny = -nyb;
+        }
+		*/
+
+        /*
+
+        -- Ensure normal points A → B
+        local dx = polygon_B.Position_X - self.Position_X
+        local dy = polygon_B.Position_Y - self.Position_Y
+        if dx*nx + dy*ny < 0 then
+            nx, ny = -nx, -ny
+        end
+
+        -- === Reference edge ===
+        local i1 = refEdge
+        local i2 = (i1 + 2 <= #refVerts) and i1 + 2 or 1
+
+        local v1x, v1y = refVerts[i1], refVerts[i1+1]
+        local v2x, v2y = refVerts[i2], refVerts[i2+1]
+
+        local ex = v2x - v1x
+        local ey = v2y - v1y
+        local len = math_sqrt(ex*ex + ey*ey)
+        ex /= len
+        ey /= len
+
+        local tx, ty = ex, ey
+
+        -- === Incident edge ===
+        local bestDot = math.huge
+        local incIndex = 1
+
+        for i = 1, #incVerts, 2 do
+            local j = (i + 2 <= #incVerts) and i + 2 or 1
+            local ex2 = incVerts[j] - incVerts[i]
+            local ey2 = incVerts[j + 1] - incVerts[i + 1]
+
+            local l = math_sqrt(ex2*ex2 + ey2*ey2)
+            if l < 1e-8 then continue end
+
+            ex2 /= l
+            ey2 /= l
+
+            local d = ex2*nx + ey2*ny
+            if d < bestDot then
+                bestDot = d
+                incIndex = i
+            end
+        end
+
+        local j = (incIndex + 2 <= #incVerts) and incIndex + 2 or 1
+        local p1x, p1y = incVerts[incIndex], incVerts[incIndex+1]
+        local p2x, p2y = incVerts[j], incVerts[j+1]
+
+        -- === Clip ===
+        local offset1 = v1x * tx + v1y * ty
+        local offset2 = v2x * tx + v2y * ty
+
+        local count: number
+        p1x, p1y, p2x, p2y, count = clip_segment(p1x, p1y, p2x, p2y,  tx,  ty, offset1)
+        if count < 2 then return false end
+
+        p1x, p1y, p2x, p2y, count = clip_segment(p1x, p1y, p2x, p2y, -tx, -ty, -offset2)
+        if count < 2 then return false end
+
+        -- === Final contacts ===
+        local refDot = v1x * nx + v1y * ny
+
+        local pen1 = refDot - (p1x * nx + p1y*ny)
+        local pen2 = refDot - (p2x * nx + p2y*ny)
+
+        local countFinal = 0
+
+        if pen1 >= 0 then
+            manifold.Contact1_X = p1x
+            manifold.Contact1_Y = p1y
+            countFinal += 1
+        end
+
+        if pen2 >= 0 then
+            if countFinal == 0 then
+                manifold.Contact1_X = p2x
+                manifold.Contact1_Y = p2y
+            else
+                manifold.Contact2_X = p2x
+                manifold.Contact2_Y = p2y
+            end
+            countFinal += 1
+        end
+
+        if countFinal == 0 then return false end
+
+        manifold.Contact_Count = countFinal
+        manifold.Contact_Normal_X = nx
+        manifold.Contact_Normal_Y = ny
+        manifold.Penetration = math.max(pen1, pen2)
+
+        return true;
+    }
     */
 
-    if (sepA > sepB) {
-      incrementVertices = vb;
-      referenceVertices = va;
-      referenceEdge = edgeA;
-      nx = nxa;
-      ny = nya;
+	/*
+    constexpr void update_polygon_AABB() noexcept {
+        const auto cosine = Algorithms::Math::cosine(angle), sine = Algorithms::Math::sine(angle);
+        //local min_x, min_y = math_Huge, math_Huge
+        //local max_x, max_y = -math_Huge, -math_Huge
+
+        for (INDEX index = 0; index < vertices_length; index += 2) {
+            const Vector local = vertices[index];
+            const auto wx = cosine * local.x - sine * local.y + position.x, wy =
+                    sine * local.x + cosine * local.y + position.y;
+            if (wx < min_x)
+                min_x = wx;
+            if (wy < min_y)
+                min_y = wy;
+            if (wx > max_x)
+                max_x = wx;
+            if (wy > max_y)
+                max_y = wy;
+        }
+
+        aabb = {{min_x, min_y}, {max_x, max_y}};
     }
-    else {
-      incrementVertices = va;
-      referenceVertices = vb;
-      referenceEdge = edgeB;
-      nx = -nxb;
-      ny = -nyb;
-    }
-
-    /*
-
-	-- Ensure normal points A → B
-	local dx = polygon_B.Position_X - self.Position_X
-	local dy = polygon_B.Position_Y - self.Position_Y
-	if dx*nx + dy*ny < 0 then
-		nx, ny = -nx, -ny
-	end
-
-	-- === Reference edge ===
-	local i1 = refEdge
-	local i2 = (i1 + 2 <= #refVerts) and i1 + 2 or 1
-
-	local v1x, v1y = refVerts[i1], refVerts[i1+1]
-	local v2x, v2y = refVerts[i2], refVerts[i2+1]
-
-	local ex = v2x - v1x
-	local ey = v2y - v1y
-	local len = math_sqrt(ex*ex + ey*ey)
-	ex /= len
-	ey /= len
-
-	local tx, ty = ex, ey
-
-	-- === Incident edge ===
-	local bestDot = math.huge
-	local incIndex = 1
-
-	for i = 1, #incVerts, 2 do
-		local j = (i + 2 <= #incVerts) and i + 2 or 1
-		local ex2 = incVerts[j] - incVerts[i]
-		local ey2 = incVerts[j + 1] - incVerts[i + 1]
-
-		local l = math_sqrt(ex2*ex2 + ey2*ey2)
-		if l < 1e-8 then continue end
-
-		ex2 /= l
-		ey2 /= l
-
-		local d = ex2*nx + ey2*ny
-		if d < bestDot then
-			bestDot = d
-			incIndex = i
-		end
-	end
-
-	local j = (incIndex + 2 <= #incVerts) and incIndex + 2 or 1
-	local p1x, p1y = incVerts[incIndex], incVerts[incIndex+1]
-	local p2x, p2y = incVerts[j], incVerts[j+1]
-
-	-- === Clip ===
-	local offset1 = v1x * tx + v1y * ty
-	local offset2 = v2x * tx + v2y * ty
-
-	local count: number
-	p1x, p1y, p2x, p2y, count = clip_segment(p1x, p1y, p2x, p2y,  tx,  ty, offset1)
-	if count < 2 then return false end
-
-	p1x, p1y, p2x, p2y, count = clip_segment(p1x, p1y, p2x, p2y, -tx, -ty, -offset2)
-	if count < 2 then return false end
-
-	-- === Final contacts ===
-	local refDot = v1x * nx + v1y * ny
-
-	local pen1 = refDot - (p1x * nx + p1y*ny)
-	local pen2 = refDot - (p2x * nx + p2y*ny)
-
-	local countFinal = 0
-
-	if pen1 >= 0 then
-		manifold.Contact1_X = p1x
-		manifold.Contact1_Y = p1y
-		countFinal += 1
-	end
-
-	if pen2 >= 0 then
-		if countFinal == 0 then
-			manifold.Contact1_X = p2x
-			manifold.Contact1_Y = p2y
-		else
-			manifold.Contact2_X = p2x
-			manifold.Contact2_Y = p2y
-		end
-		countFinal += 1
-	end
-
-	if countFinal == 0 then return false end
-
-	manifold.Contact_Count = countFinal
-	manifold.Contact_Normal_X = nx
-	manifold.Contact_Normal_Y = ny
-	manifold.Penetration = math.max(pen1, pen2)
-
-	return true
-
     */
-  }
-
-  constexpr void update_polygon_AABB() noexcept {
-  	const auto cosine = Algorithms::Math::cosine(angle), sine = Algorithms::Math::sine(angle);
-  	local min_x, min_y = math_Huge, math_Huge
-  	local max_x, max_y = -math_Huge, -math_Huge
-  
-  	for (INDEX index = 0; index < vertices_length; index += 2) {
-  		const Vector local = vertices[index];
-  		const auto wx = cosine * local.x - sine * local.y + position.x, wy = sine * local.x + cosine * local.y + position.y;
-  		if (wx < min_x)
-        min_x = wx;
-  		if (wy < min_y)
-        min_y = wy;
-  		if (wx > max_x)
-        max_x = wx;
-  		if (wy > max_y)
-        max_y = wy;
-    }
-
-    aabb = { { min_x, min_y }, { max_x, max_y } };
-  }
 
 #pragma endregion
 

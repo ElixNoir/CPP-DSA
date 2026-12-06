@@ -1,5 +1,7 @@
 #pragma once
 
+#include <span>
+
 #include "Aggregation.hpp"
 #include "Container.hpp"
 
@@ -311,6 +313,14 @@ namespace DSA {
 			set_size(otherSize);
 
 			return *this;
+		}
+
+		explicit constexpr operator std::span<T>() noexcept {
+			return {Base::get_data(), get_size()};
+		}
+
+		explicit constexpr operator std::span<const T>() const noexcept {
+			return {Base::get_data(), get_size()};
 		}
 
 #pragma endregion

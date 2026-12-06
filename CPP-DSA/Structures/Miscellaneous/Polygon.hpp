@@ -1,7 +1,7 @@
 #pragma once
 
-#include "../Container.hpp"
-#include "../Vector2.hpp"
+#include "../General/Container.hpp"
+#include "Vector2.hpp"
 
 namespace DSA {
 

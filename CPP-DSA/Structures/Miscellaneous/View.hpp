@@ -10,7 +10,7 @@ namespace DSA {
 		T* data;
 
 		constexpr auto hash() const noexcept {
-			return Algorithms::hash(data);
+			return Algorithms::hash_pointer(data);
 		}
 
 	};

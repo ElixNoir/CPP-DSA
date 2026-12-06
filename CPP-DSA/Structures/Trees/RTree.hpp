@@ -2,9 +2,9 @@
 
 #include <array>
 
-#include "../Bitset.hpp"
-#include "../Bounds2.hpp"
-#include "../Stack.hpp"
+#include "../Lists/Bitset.hpp"
+#include "../Lists/Stack.hpp"
+#include "../Miscellaneous/Bounds2.hpp"
 
 /*
 namespace DSA {

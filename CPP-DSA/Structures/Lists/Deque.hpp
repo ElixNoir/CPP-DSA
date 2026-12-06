@@ -111,7 +111,13 @@ namespace DSA {
 
 	public:
 
-#pragma region Constructors & Destructors
+#pragma region Constructors
+
+		using Base::Base;
+
+#pragma endregion
+
+#pragma region Destructors
 
 		~Deque() noexcept = default;
 

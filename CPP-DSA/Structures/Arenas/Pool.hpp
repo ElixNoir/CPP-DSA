@@ -1,9 +1,9 @@
 #pragma once
 
-#include "../Bitset.hpp"
+#include "../Lists/Bitset.hpp"
+#include "../Lists/Stack.hpp"
 #include "../../Algorithms/Sorting/heap_sort.hpp"
 #include "../../Algorithms/Math/Math.hpp"
-#include "../Stack.hpp"
 
 namespace DSA {
 

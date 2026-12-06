@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../BinarySearchTree.hpp"
+#include "BinarySearchTree.hpp"
 
 namespace DSA {
 

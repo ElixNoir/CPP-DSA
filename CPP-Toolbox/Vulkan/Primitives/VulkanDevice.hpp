@@ -1,6 +1,6 @@
 #pragma once
 
-#include "VulkanDeviceInfo.hpp"
+#include "../VulkanDeviceInfo.hpp"
 #include <vulkan/vulkan.h>
 #include <span>
 

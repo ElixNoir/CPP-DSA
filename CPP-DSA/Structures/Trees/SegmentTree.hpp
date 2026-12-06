@@ -1,13 +1,13 @@
 #pragma once
 
-#include "../Collection.hpp"
+#include "../General/Collection.hpp"
 
 #include <bit>
 
 namespace DSA {
 
 	template <concepts::ContainerPolicy ContainerPolicy, typename T>
-	class SegmentTree : public Collection<ContainerPolicy, T> { //! incomplete
+	class SegmentTree : public Collection<ContainerPolicy, T> { //! TODO
 	public:
 
 		using Base = Collection<ContainerPolicy, T>;

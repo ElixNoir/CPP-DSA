@@ -2,7 +2,7 @@
 
 #pragma region Dependencies
 
-#include "../String.hpp"
+#include "../Miscellaneous/String.hpp"
 #include "BinaryTree.hpp"
 
 #pragma endregion

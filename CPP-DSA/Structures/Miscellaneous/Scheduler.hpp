@@ -1,7 +1,7 @@
 #pragma once
 
-#include "../BitmappedPriorityDeque.hpp"
-#include "../SparseDeque.hpp"
+#include "../Lists/BitmappedPriorityDeque.hpp"
+#include "../Lists/SparseDeque.hpp"
 
 namespace DSA {
 

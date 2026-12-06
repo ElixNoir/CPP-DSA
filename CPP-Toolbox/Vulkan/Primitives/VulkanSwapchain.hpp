@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+
 #include "VulkanDevice.hpp"
 #include <vulkan/vulkan.h>
 #include <array>
@@ -120,29 +122,31 @@ namespace Renderer {
         // Creates or recreates the swapchain for the given surface and pixel dimensions
         [[nodiscard]] bool initialize(
             const VulkanDevice& device,
-            VkSurfaceKHR surface,
+            const VkSurfaceKHR surface,
             const std::uint32_t width,
             const std::uint32_t height,
             const bool vsync = false
         ) noexcept {
             m_device = device.handle();
-            VkPhysicalDevice physicalDevice = device.gpu_info().handle();
+            const VkPhysicalDevice physicalDevice = device.gpu_info().handle();
 
             VkSurfaceCapabilitiesKHR capabilities{};
             if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physicalDevice, surface, &capabilities) != VK_SUCCESS)
                 return false;
 
-            std::uint32_t format_count = 0;
-            vkGetPhysicalDeviceSurfaceFormatsKHR(physicalDevice, surface, &format_count, nullptr);
-            if (format_count == 0) return false;
-            std::vector<VkSurfaceFormatKHR> formats(format_count);
-            vkGetPhysicalDeviceSurfaceFormatsKHR(physicalDevice, surface, &format_count, formats.data());
+            std::uint32_t formatCount = 0;
+            vkGetPhysicalDeviceSurfaceFormatsKHR(physicalDevice, surface, &formatCount, nullptr);
+            if (formatCount == 0)
+                return false;
+            VkSurfaceFormatKHR formats[64];
+            vkGetPhysicalDeviceSurfaceFormatsKHR(physicalDevice, surface, &formatCount, formats);
 
-            std::uint32_t mode_count = 0;
-            vkGetPhysicalDeviceSurfacePresentModesKHR(physicalDevice, surface, &mode_count, nullptr);
-            if (mode_count == 0) return false;
-            std::vector<VkPresentModeKHR> modes(mode_count);
-            vkGetPhysicalDeviceSurfacePresentModesKHR(physicalDevice, surface, &mode_count, modes.data());
+            std::uint32_t modeCount = 0;
+            vkGetPhysicalDeviceSurfacePresentModesKHR(physicalDevice, surface, &modeCount, nullptr);
+            if (modeCount == 0)
+                return false;
+            VkPresentModeKHR modes[8];
+            vkGetPhysicalDeviceSurfacePresentModesKHR(physicalDevice, surface, &modeCount, modes);
 
             const auto [format, colorSpace] = choose_surface_format(formats);
             const VkPresentModeKHR present_mode = choose_present_mode(modes, vsync);
@@ -160,7 +164,7 @@ namespace Renderer {
             const std::array<std::uint32_t, 2> queue_families = { *q_idx.graphics, *q_idx.present };
             const bool concurrent = (q_idx.graphics != q_idx.present);
 
-            VkSwapchainKHR oldSwapchain = m_swapchain;
+            const VkSwapchainKHR oldSwapchain = m_swapchain;
 
             const VkSwapchainCreateInfoKHR createInfo{
                 .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,

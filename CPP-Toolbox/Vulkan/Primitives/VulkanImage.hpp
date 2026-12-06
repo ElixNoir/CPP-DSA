@@ -1,7 +1,7 @@
 #pragma once
 
 #include "VulkanDevice.hpp"
-#include "VulkanMemorySlab.hpp"
+#include "../VulkanMemorySlab.hpp"
 #include <vulkan/vulkan.h>
 
 namespace Renderer {

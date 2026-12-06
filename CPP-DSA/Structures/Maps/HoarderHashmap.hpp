@@ -1,7 +1,7 @@
 #pragma once
 
 #include "../../Algorithms/Memory/hash.hpp"
-#include "../TrackedContainer.hpp"
+#include "../Arenas/TrackedContainer.hpp"
 
 namespace DSA {
 

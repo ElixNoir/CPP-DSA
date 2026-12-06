@@ -21,8 +21,12 @@ protected:
 
 private:
 
+#pragma region Properties
+
     size_t physical_size = 0; // Current size backed by physical RAM
     const size_t maximum_index; // Upper bound of virtual reservation
+
+#pragma endregion
 
 #pragma region Methods
 
@@ -65,12 +69,12 @@ private:
 #endif
     }
 
-    [[nodiscard]] static size_t align_to_page(size_t size, size_t page_size) {
-        if (page_size == 0) return size;
-        const size_t remainder = size % page_size;
+    [[nodiscard]] static size_t align_to_page(const size_t size, const size_t pageSize) {
+        if (pageSize == 0) return size;
+        const size_t remainder = size % pageSize;
         if (remainder == 0) return size;
-        if (size > SIZE_MAX - (page_size - remainder)) return 0;
-        return size + (page_size - remainder);
+        if (size > SIZE_MAX - (pageSize - remainder)) return 0;
+        return size + (pageSize - remainder);
     }
 
     /*static size_t align_to_page(size_t size, size_t page_size) {
@@ -82,9 +86,11 @@ private:
 
 public:
 
+#pragma region Constructors
+
     Buffer() = delete;
 
-    Buffer(size_t maximumCapacity) : maximum_index(align_to_page(maximumCapacity * sizeof(T), system_page_size())), data(map()) {}
+    explicit Buffer(const size_t maximumCapacity) : data(map()), maximum_index(align_to_page(maximumCapacity * sizeof(T), system_page_size())) {}
 
     Buffer(const Buffer&) = delete;
     Buffer& operator=(const Buffer&) = delete;
@@ -93,9 +99,15 @@ public:
         other.data = nullptr;
     }
 
+#pragma endregion
+
+#pragma region Destructors
+
     ~Buffer() {
         unmap();
     }
+
+#pragma endregion
 
 #pragma region Methods
 
