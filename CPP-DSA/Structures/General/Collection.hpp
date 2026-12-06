@@ -85,7 +85,7 @@ namespace DSA {
 			noexcept (concepts::NothrowResizableStorage<Base>)
 			requires (is_dynamic && !is_offset)
 		{
-			resize_from_size<RESIZE_OPERATION>(newCapacity, Base::get_size());
+			resize_from_size<RESIZE_OPERATION>(newCapacity, get_size());
 		}
 
 		template <ResizeOperation RESIZE_OPERATION>
@@ -107,7 +107,7 @@ namespace DSA {
 					reconstruct_range(newData, newData + explicitSize, oldData);
 				else {
 					reconstruct_range(newData, newData + newCapacity, oldData);
-					Base::set_size(newCapacity);
+					set_size(newCapacity);
 				}
 			}
 			else {
@@ -117,7 +117,7 @@ namespace DSA {
 					else {
 						move_construct_range(newData, newData + newCapacity, oldData);
 						destroy_range<Direction::Backward>(oldData, oldData + explicitSize);
-						Base::set_size(newCapacity);
+						set_size(newCapacity);
 					}
 				}
 				catch (...) {
@@ -239,7 +239,7 @@ namespace DSA {
 			noexcept (concepts::NothrowResizableStorage<Base>)
 			requires (is_dynamic && !is_offset && !is_sparse)
 		{
-			helper_resize<ResizeOperation::GROW>(newCapacity, Base::get_size());
+			helper_resize<ResizeOperation::GROW>(newCapacity);
 		}
 
 		constexpr void reserve(const INDEX newCapacity)
@@ -266,26 +266,14 @@ namespace DSA {
 			noexcept (concepts::NothrowResizableStorage<Base>)
 			requires (is_dynamic && !is_offset && !is_sparse)
 		{
-			helper_resize<ResizeOperation::SHRINK>(newCapacity, Base::get_size());
+			helper_resize<ResizeOperation::SHRINK>(newCapacity);
 		}
 
 		constexpr void shrink_to_fit()
 			noexcept (concepts::NothrowResizableStorage<Base>)
 			requires (is_dynamic && !is_offset && !is_sparse)
 		{
-			shrink(Base::get_size());
-		}
-
-#pragma endregion
-
-#pragma region Setters
-
-		constexpr void fill_to_size(const T& value) noexcept {
-			return std::fill_n(Base::get_data(), Base::get_capacity(), value);
-		}
-
-		constexpr void set_size(const INDEX newSize) noexcept {
-			size = newSize;
+			shrink(get_size());
 		}
 
 #pragma endregion
@@ -316,11 +304,23 @@ namespace DSA {
 		}
 
 		explicit constexpr operator std::span<T>() noexcept {
-			return {Base::get_data(), get_size()};
+			return { Base::get_data(), get_size() };
 		}
 
 		explicit constexpr operator std::span<const T>() const noexcept {
-			return {Base::get_data(), get_size()};
+			return { Base::get_data(), get_size() };
+		}
+
+#pragma endregion
+
+#pragma region Setters
+
+		constexpr void fill_to_size(const T& value) noexcept {
+			return std::fill_n(Base::get_data(), Base::get_capacity(), value);
+		}
+
+		constexpr void set_size(const INDEX newSize) noexcept {
+			size = newSize;
 		}
 
 #pragma endregion

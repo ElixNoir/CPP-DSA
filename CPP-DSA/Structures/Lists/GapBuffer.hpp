@@ -162,7 +162,7 @@ namespace DSA {
 
 #pragma region Add & Remove
 
-		[[nodiscard]] constexpr bool can_add(INDEX count = 1) const noexcept {
+		[[nodiscard]] constexpr bool can_add(const INDEX count = 1) const noexcept {
 			return get_gap_size() >= count;
 		}
 
@@ -176,11 +176,11 @@ namespace DSA {
 		constexpr void add(T&& data)
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
-			move_construct_at(Base::get_data() + start, std::move(data));
+			move_construct_at(Base::get_data() + start, data);
 			++start;
 		}
 
-		constexpr void add_copy_construct_many(const T* source, INDEX count)
+		constexpr void add_copy_construct_many(const T* source, const INDEX count)
 			noexcept (std::is_nothrow_copy_constructible_v<T>)
 		{
 			T* const data = Base::get_data() + start;
@@ -188,7 +188,7 @@ namespace DSA {
 			start += count;
 		}
 
-		constexpr void add_move_construct_many(const T* source, INDEX count)
+		constexpr void add_move_construct_many(const T* source, const INDEX count)
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
 			T* const data = Base::get_data() + start;
@@ -196,7 +196,7 @@ namespace DSA {
 			start += count;
 		}
 
-		[[nodiscard]] constexpr bool can_remove(INDEX count = 1) const noexcept {
+		[[nodiscard]] constexpr bool can_remove(const INDEX count = 1) const noexcept {
 			return get_size() >= count;
 		}
 
@@ -206,7 +206,7 @@ namespace DSA {
 			++end;
 		}
 
-		constexpr void remove_end_many(INDEX count) noexcept {
+		constexpr void remove_end_many(const INDEX count) noexcept {
 			T* const data = Base::get_data() + end;
 			destroy_range(data, data + count);
 			end += count;
@@ -218,7 +218,7 @@ namespace DSA {
 			--start;
 		}
 
-		constexpr void remove_start_many(INDEX count) noexcept {
+		constexpr void remove_start_many(const INDEX count) noexcept {
 			T* const data = Base::get_data() + start;
 			destroy_range(data - count, data);
 			start -= count;

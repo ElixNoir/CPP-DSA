@@ -163,17 +163,17 @@ namespace DSA {
 			if constexpr (std::is_nothrow_move_constructible_v<T>) {
 				INDEX count = targetSize;
 				if constexpr (RESIZE_OPERATION == ResizeOperation::SHRINK) {
-					forward_order([count, newData](INDEX index) -> bool {
+					forward_order([count, newData](const INDEX index) -> bool {
 						if (count == 0)
 							return false;
-						reconstruct_at(newData + index, std::move(Base::get(index)));
+						reconstruct_at(newData + index, Base::get(index));
 						--count;
 						return true;
 					}, head);
 				}
 				else {
-					forward_order([newData](INDEX index) {
-						reconstruct_at(newData + index, std::move(Base::get(index)));
+					forward_order([newData](const INDEX index) {
+						reconstruct_at(newData + index, Base::get(index));
 					}, head);
 				}
 			}
@@ -181,16 +181,16 @@ namespace DSA {
 				INDEX count = targetSize;
 				if constexpr (RESIZE_OPERATION == ResizeOperation::SHRINK) {
 					try {
-						forward_order([count, newData](INDEX index) -> bool {
+						forward_order([count, newData](const INDEX index) -> bool {
 							if (count == 0)
 								return false;
-							move_construct_at(newData + index, std::move(Base::get(index)));
+							move_construct_at(newData + index, Base::get(index));
 							--count;
 							return true;
 						}, head);
 					}
 					catch (...) {
-						forward_order([count, newData, targetSize](INDEX index) -> bool {
+						forward_order([count, newData, targetSize](const INDEX index) -> bool {
 							if (count == targetSize)
 								return false;
 							destroy_at(newData + index);
@@ -204,12 +204,12 @@ namespace DSA {
 				}
 				else {
 					try {
-						forward_order([newData](INDEX index) {
-							move_construct_at(newData + index, std::move(Base::get(index)));
+						forward_order([newData](const INDEX index) {
+							move_construct_at(newData + index, Base::get(index));
 						}, head);
 					}
 					catch (...) {
-						forward_order([newData](INDEX index) {
+						forward_order([newData](const INDEX index) {
 							destroy_at(newData + index);
 						}, head);
 
@@ -219,7 +219,7 @@ namespace DSA {
 				}
 
 				if constexpr (!std::is_trivially_destructible_v<T>) {
-					forward_order([oldData](INDEX index) {
+					forward_order([oldData](const INDEX index) {
 						destroy_at(oldData + index);
 					}, head);
 				}
@@ -310,7 +310,7 @@ namespace DSA {
 			noexcept (concepts::is_nothrow_moveable_v<T>)
 			requires concepts::LinkedValueNode<T>
 		{
-			const INDEX index = allocate(std::move(value));
+			const INDEX index = allocate(value);
 			/*
 			if (head == invalid_index)
 				tail = index;
@@ -361,7 +361,7 @@ namespace DSA {
 			noexcept (concepts::is_nothrow_moveable_v<T>)
 			requires concepts::LinkedValueNode<T>
 		{
-			const INDEX newIndex = allocate(std::move(value));
+			const INDEX newIndex = allocate(value);
 			const INDEX nextIndex = next_of(index);
 			Base::get(newIndex).next = nextIndex;
 			Base::get(index).next = newIndex;
@@ -379,7 +379,7 @@ namespace DSA {
 			noexcept (concepts::is_nothrow_moveable_v<T>)
 			requires concepts::LinkedValueNode<T>
 		{
-			return add(std::move(value));
+			return add(value);
 		}
 
 		[[nodiscard]] constexpr bool can_pop() noexcept {

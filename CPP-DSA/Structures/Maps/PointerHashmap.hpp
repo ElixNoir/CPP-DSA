@@ -31,7 +31,7 @@ namespace DSA {
 
 		template <ResizeOperation RESIZE_OPERATION>
 			requires (RESIZE_OPERATION != ResizeOperation::UNKNOWN)
-		constexpr void helper_resize(INDEX newCapacity)
+		constexpr void helper_resize(const INDEX newCapacity)
 			noexcept (concepts::NothrowResizableStorage<Base>)
 			requires concepts::DynamicStorage<Base>
 		{
@@ -121,7 +121,7 @@ namespace DSA {
 				const Bitmask<>::T q = key_states.get_bit_at(index);
 				if ((q == 0) & (other == nullptr)) // if empty...
 					return capacity;
-				if (*key == *other) // if not empty and they are the same...
+				if (*key == *other) // if not empty, and they are the same...
 					return q ? index : capacity; // if not deleted, then return a valid index; otherwise, return an invalid index
 			}
 

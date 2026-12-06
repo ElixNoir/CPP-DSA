@@ -149,7 +149,7 @@ namespace DSA {
 		{
 			const INDEX index = back;
 
-			move_construct_at(Base::get_data() + index, std::move(data));
+			move_construct_at(Base::get_data() + index, data);
 			Base::track(index);
 
 			++Base::size;
@@ -179,7 +179,7 @@ namespace DSA {
 		{
 			const INDEX newFront = previous_index(front);
 
-			move_construct_at(Base::get_data() + newFront, std::move(data));
+			move_construct_at(Base::get_data() + newFront, data);
 			Base::track(newFront);
 
 			front = newFront;
@@ -266,7 +266,7 @@ namespace DSA {
 		[[nodiscard]] constexpr INDEX enqueue_back(T&& data)
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
-			return add_back(std::move(data));
+			return add_back(data);
 		}
 
 		[[nodiscard]] constexpr INDEX enqueue_front(const T& data)
@@ -278,7 +278,7 @@ namespace DSA {
 		[[nodiscard]] constexpr INDEX enqueue_front(T&& data)
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
-			return add_front(std::move(data));
+			return add_front(data);
 		}
 
 		[[nodiscard]] constexpr bool can_peek() const noexcept {

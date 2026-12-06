@@ -102,7 +102,7 @@ namespace DSA {
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
 			const INDEX index = Base::get_size();
-			move_construct_at(Base::get_data() + index, std::move(value));
+			move_construct_at(Base::get_data() + index, value);
 			++Base::size;
 			bubble_up(index);
 		}
@@ -362,7 +362,7 @@ namespace DSA {
 
 			const INDEX lastIndex = Base::get_size() - 1;
 			if (lastIndex != 0)
-				reconstruct_at(Base::get_data(), std::move(Base::get(lastIndex)));
+				reconstruct_at(Base::get_data(), Base::get(lastIndex));
 
 			destroy_at(Base::get_data());
 
@@ -386,7 +386,7 @@ namespace DSA {
 		constexpr void insert(T&& data)
 			noexcept (std::is_nothrow_copy_constructible_v<T>)
 		{
-			add(std::move(data));
+			add(data);
 		}
 
 #pragma endregion

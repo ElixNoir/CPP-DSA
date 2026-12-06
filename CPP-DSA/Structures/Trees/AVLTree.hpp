@@ -477,7 +477,7 @@ namespace DSA {
 		}
 
 		[[nodiscard]] constexpr INDEX insert(T&& keyValuePair) {
-			return add(std::move(keyValuePair));
+			return add(keyValuePair);
 		}
 
 		[[nodiscard]] constexpr INDEX upsert(const T& keyValuePair) {
@@ -497,7 +497,7 @@ namespace DSA {
 				return existing_index;
 			}
 
-			return add(std::move(keyValuePair));
+			return add(keyValuePair);
 		}
 
 #pragma endregion

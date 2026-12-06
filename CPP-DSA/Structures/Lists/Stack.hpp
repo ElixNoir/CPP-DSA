@@ -36,7 +36,7 @@ namespace DSA {
 		constexpr void add(T&& value)
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
-			move_construct_at(Base::get_data() + Base::get_size(), std::move(value));
+			move_construct_at(Base::get_data() + Base::get_size(), value);
 			++Base::size;
 		}
 
@@ -136,7 +136,7 @@ namespace DSA {
 		constexpr void push(T&& value)
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
-			add(std::move(value));
+			add(value);
 		}
 
 		template <concepts::InputIterator<T> ITERATOR>

@@ -171,14 +171,14 @@ namespace DSA {
 					pre_order([count, newData](const INDEX index) -> bool {
 						if (count == 0)
 							return false;
-						reconstruct_at(newData + index, std::move(Base::get(index)));
+						reconstruct_at(newData + index, Base::get(index));
 						--count;
 						return true;
 					}, root);
 				}
 				else {
 					pre_order([newData](INDEX index) {
-						reconstruct_at(newData + index, std::move(Base::get(index)));
+						reconstruct_at(newData + index, Base::get(index));
 					}, root);
 				}
 			}
@@ -189,7 +189,7 @@ namespace DSA {
 						pre_order([count, newData](INDEX index) -> bool {
 							if (count == 0)
 								return false;
-							move_construct_at(newData + index, std::move(Base::get(index)));
+							move_construct_at(newData + index, Base::get(index));
 							--count;
 							return true;
 						}, root);
@@ -210,7 +210,7 @@ namespace DSA {
 				else {
 					try {
 						pre_order([newData](INDEX index) {
-							move_construct_at(newData + index, std::move(Base::get(index)));
+							move_construct_at(newData + index, Base::get(index));
 						}, root);
 					}
 					catch (...) {

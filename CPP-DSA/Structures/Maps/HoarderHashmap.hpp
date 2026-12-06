@@ -22,7 +22,7 @@ namespace DSA {
 #pragma region Methods
 
 		template <ResizeOperation RESIZE_OPERATION>
-		void helper_resize(INDEX newCapacity)
+		void helper_resize(const INDEX newCapacity)
 			noexcept (concepts::NothrowResizableStorage<Base>)
 			requires is_dynamic
 		{
@@ -39,7 +39,7 @@ namespace DSA {
 				for (const INDEX index : Base::tracked.ones()) {
 					T& key = oldData[index];
 					const INDEX newIndex = HASH(key) % newCapacity;
-					move_construct_at(newData + newIndex, std::move(key));
+					move_construct_at(newData + newIndex, key);
 					if constexpr (!std::is_trivially_destructible_v<T>)
 						destroy_at(newData + index);
 					newTracked.set_bit_at(newIndex);
@@ -50,7 +50,7 @@ namespace DSA {
 					for (const INDEX index : Base::tracked.ones()) {
 						T& key = oldData[index];
 						const INDEX newIndex = Algorithms::hash(key) % newCapacity;
-						move_construct_at(newData + newIndex, std::move(key));
+						move_construct_at(newData + newIndex, key);
 						newTracked.set_bit_at(newIndex);
 					}
 					if constexpr (!std::is_trivially_destructible_v<T>) {
@@ -147,18 +147,18 @@ namespace DSA {
 
 		constexpr void insert(T&& key) noexcept {
 			const INDEX capacity = Base::get_capacity();
-			insert_at(find_unoccupied(key, capacity), std::move(key));
+			insert_at(find_unoccupied(key, capacity), key);
 		}
 
-		constexpr INDEX insert_at(const T key, INDEX index) noexcept {
+		constexpr INDEX insert_at(const T key, const INDEX index) noexcept {
 			copy_construct_at(Base::get_data() + index, key);
 			Base::tracked.set_bit_at(index);
 			++Base::size;
 			return index;
 		}
 
-		constexpr INDEX insert_at(T&& key, INDEX index) noexcept {
-			move_construct_at(Base::get_data() + index, std::move(key));
+		constexpr INDEX insert_at(T&& key, const INDEX index) noexcept {
+			move_construct_at(Base::get_data() + index, key);
 			Base::tracked.set_bit_at(index);
 			++Base::size;
 			return index;
@@ -174,9 +174,9 @@ namespace DSA {
 
 		constexpr INDEX upsert(T&& key) noexcept {
 			const INDEX capacity = Base::get_capacity();
-			const INDEX index = find_occupied(std::move(key));
+			const INDEX index = find_occupied(key);
 			if (index == capacity)
-				return insert(std::move(key));
+				return insert(key);
 			return index;
 		}
 

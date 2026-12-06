@@ -77,7 +77,7 @@ namespace DSA {
 		constexpr void enqueue(const INDEX priority, T&& data)
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
-			Base::get(priority).enqueue_back(std::move(data));
+			Base::get(priority).enqueue_back(data);
 			Base::track(priority);
 			++Base::size;
 		}

@@ -211,6 +211,20 @@ namespace DSA {
 			
 #pragma endregion
 
+#pragma region Operators
+
+			STRUCTURE& operator=(const STRUCTURE&) = delete;
+
+			[[nodiscard]] constexpr T& operator[](INDEX index) noexcept {
+				return get_data()[index];
+			}
+
+			[[nodiscard]] constexpr const T& operator[](INDEX index) const noexcept {
+				return get_data()[index];
+			}
+
+#pragma endregion
+
 #pragma region Setters
 
 			constexpr void set_data(std::byte* const newData) noexcept {
@@ -240,12 +254,6 @@ namespace DSA {
 			constexpr void zero_raw(const size_t count, const INDEX begin = 0) noexcept {
 				std::memset(get_raw_data() + begin, 0, count);
 			}
-
-#pragma endregion
-
-#pragma region Operators
-
-			STRUCTURE& operator=(const STRUCTURE&) = delete;
 
 #pragma endregion
 
@@ -363,6 +371,18 @@ namespace DSA {
 			}
 
 			[[nodiscard]] constexpr const T& get(INDEX index) const noexcept {
+				return get_data()[index];
+			}
+
+#pragma endregion
+
+#pragma region Operators
+
+			[[nodiscard]] constexpr T& operator[](INDEX index) noexcept {
+				return get_data()[index];
+			}
+
+			[[nodiscard]] constexpr const T& operator[](INDEX index) const noexcept {
 				return get_data()[index];
 			}
 

@@ -172,7 +172,7 @@ namespace DSA {
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
 			const INDEX capacity = Base::get_capacity();
-			move_construct_at(Base::get_data() + back, std::move(data));
+			move_construct_at(Base::get_data() + back, data);
 			back = (back + 1 == capacity) ? 0 : back + 1;
 			++Base::size;
 		}
@@ -192,7 +192,7 @@ namespace DSA {
 		{
 			const INDEX capacity = Base::get_capacity();
 			const INDEX newFront = (front == 0) ? capacity - 1 : front - 1;
-			move_construct_at(Base::get_data() + newFront, std::move(data));
+			move_construct_at(Base::get_data() + newFront, data);
 			front = newFront;
 			++Base::size;
 		}
@@ -334,7 +334,7 @@ namespace DSA {
 		constexpr void enqueue_back(T&& data)
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
-			add_back(std::move(data));
+			add_back(data);
 		}
 
 		constexpr void enqueue_front(const T& data)
@@ -346,7 +346,7 @@ namespace DSA {
 		constexpr void enqueue_front(T&& data)
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
-			add_front(std::move(data));
+			add_front(data);
 		}
 
 		[[nodiscard]] constexpr bool can_peek() const noexcept {
