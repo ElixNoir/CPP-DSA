@@ -4,6 +4,8 @@
 #include "../Memory/swap.hpp"
 
 #include <bit>
+#include <cmath>
+#include <limits>
 
 namespace Algorithms::NumberTheory {
 
@@ -43,7 +45,7 @@ namespace Algorithms::NumberTheory {
 		requires std::is_fundamental_v<T>
 	[[nodiscard]] constexpr bool is_even(T value) noexcept {
 		if constexpr (std::is_floating_point_v<T>)
-			return value % 2 == 0;
+			return std::isfinite(value) && std::fmod(value, T{2}) == 0;
 		else
 			return (value & 1) == 0;
 	}
@@ -68,6 +70,10 @@ namespace Algorithms::NumberTheory {
 		// Iterative generation avoids 5*n^2 overflow and executes at most 93 iterations for uint64_t
 		uint64_t a = 0, b = 1;
 		while (a < n) {
+			if (b > std::numeric_limits<uint64_t>::max() - a) {
+				a = b;
+				break;
+			}
 			const uint64_t next = a + b;
 			a = b;
 			b = next;
@@ -90,7 +96,7 @@ namespace Algorithms::NumberTheory {
 		requires std::is_fundamental_v<T>
 	[[nodiscard]] constexpr bool is_natural(T value) noexcept {
 		if constexpr (std::is_floating_point_v<T>)
-			return value >= 1 && value % 1 == 0;
+			return std::isfinite(value) && value >= 1 && std::trunc(value) == value;
 		else
 			return value >= 1;
 	}
@@ -98,7 +104,10 @@ namespace Algorithms::NumberTheory {
 	template <typename T>
 		requires std::is_fundamental_v<T>
 	[[nodiscard]] constexpr bool is_odd(T value) noexcept {
-		return !is_even(value);
+		if constexpr (std::is_floating_point_v<T>)
+			return std::isfinite(value) && std::trunc(value) == value && std::fmod(value, T{2}) != 0;
+		else
+			return !is_even(value);
 	}
 
 	template <typename T>
@@ -129,18 +138,18 @@ namespace Algorithms::NumberTheory {
 		return (!Math::to_non_negative_uint(value, n) || n < 6) ? false : Math::sum_proper_divisors(n) == n;
 	}
 
-	template <typename T>
-		requires std::is_fundamental_v<T>
+	template <std::integral T>
 	[[nodiscard]] constexpr bool is_prime(T value) noexcept { //. sieve next?
-		if (value <= 1)
+		uint64_t n = 0;
+		if (!Math::to_non_negative_uint(value, n) || n <= 1)
 			return false;
-		if (value <= 3)
+		if (n <= 3)
 			return true;
-		if (value % 2 == 0 || value % 3 == 0)
+		if (n % 2 == 0 || n % 3 == 0)
 			return false;
 
-		for (long long i = 5; i * i <= value; i += 6)
-			if (value % i == 0 || value % (i + 2) == 0)
+		for (uint64_t i = 5; i <= n / i; i += 6)
+			if (n % i == 0 || n % (i + 2) == 0)
 				return false;
 
 		return true;
@@ -150,7 +159,7 @@ namespace Algorithms::NumberTheory {
 		requires std::is_fundamental_v<T>
 	[[nodiscard]] constexpr bool is_rational(T value) noexcept {
 		if constexpr (std::is_floating_point_v<T>)
-			return value % 1 != 0;
+			return std::isfinite(value) && std::trunc(value) != value;
 		else
 			return false;
 	}
@@ -177,7 +186,7 @@ namespace Algorithms::NumberTheory {
 		requires std::is_fundamental_v<T>
 	[[nodiscard]] constexpr bool is_whole(T value) noexcept {
 		if constexpr (std::is_floating_point_v<T>)
-			return value % 1 == 0;
+			return std::isfinite(value) && value >= 0 && std::trunc(value) == value;
 		else if constexpr (std::is_signed_v<T>)
 			return value >= 0;
 		else
@@ -228,10 +237,10 @@ namespace Algorithms::NumberTheory {
 
 	template <std::integral T>
 	constexpr T gcd_euclidean(T dividend, T divisor) noexcept {
-		while (dividend) {
-			T t = divisor;
-			divisor = dividend % divisor;
-			dividend = t;
+		while (divisor != 0) {
+			const T remainder = dividend % divisor;
+			dividend = divisor;
+			divisor = remainder;
 		}
 
 		return dividend;

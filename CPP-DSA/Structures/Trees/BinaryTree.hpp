@@ -12,8 +12,8 @@ namespace DSA {
 
 			typename T::NODE_REFERENCE_TYPE;
 
-			{ t.left } -> std::same_as<typename T::NODE_REFERENCE_TYPE>;
-			{ t.right } -> std::same_as<typename T::NODE_REFERENCE_TYPE>;
+			{ t.left } -> std::same_as<typename T::NODE_REFERENCE_TYPE&>;
+			{ t.right } -> std::same_as<typename T::NODE_REFERENCE_TYPE&>;
 
 		};
 
@@ -22,7 +22,7 @@ namespace DSA {
 
 			typename T::T;
 
-			{ t.value } -> std::same_as<typename T::T>;
+			{ t.value } -> std::same_as<typename T::T&>;
 
 		};
 
@@ -297,6 +297,14 @@ namespace DSA {
 			return can_allocate(count);
 		}
 
+		[[nodiscard]] constexpr bool has_free_root() const noexcept {
+			return root != invalid_index;
+		}
+
+		[[nodiscard]] constexpr bool has_root() const noexcept {
+			return root != invalid_index;
+		}
+
 #pragma endregion
 
 #pragma region Getters
@@ -313,15 +321,15 @@ namespace DSA {
 			return allocated_top;
 		}
 
-		[[nodiscard]] constexpr INDEX left_of(INDEX index) const noexcept {
+		[[nodiscard]] constexpr INDEX left_of(const INDEX index) const noexcept {
 			return Base::get(index).left;
 		}
 
-		[[nodiscard]] constexpr INDEX right_of(INDEX index) const noexcept {
+		[[nodiscard]] constexpr INDEX right_of(const INDEX index) const noexcept {
 			return Base::get(index).right;
 		}
 
-		[[nodiscard]] constexpr auto value_of(INDEX index) const noexcept
+		[[nodiscard]] constexpr auto value_of(const INDEX index) const noexcept
 			requires concepts::BinaryTreeValueNode<T>
 		{
 			return Base::get(index).value;

@@ -6,7 +6,7 @@
 
 namespace Algorithms {
 
-	enum Comparison : uint8_t {
+	enum class Comparison : uint8_t {
 
 		EQUAL,
 		NOT_EQUAL,

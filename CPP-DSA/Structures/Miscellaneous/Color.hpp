@@ -27,12 +27,21 @@ struct RGBA {
 #pragma region Methods
 
     [[nodiscard]] constexpr Self blend(const Self other) const noexcept {
-        const uint8_t inverseAlpha = (255 - a);
+        const uint32_t inverseAlpha = 255 - a;
+        const uint32_t alpha = static_cast<uint32_t>(a) * 255 + static_cast<uint32_t>(other.a) * inverseAlpha;
+        if (alpha == 0)
+            return Self{0, 0, 0, 0};
+
+        const auto blendChannel = [alpha, inverseAlpha, this, other](const uint8_t foreground, const uint8_t background) constexpr {
+            const uint32_t numerator = static_cast<uint32_t>(foreground) * a * 255
+                                     + static_cast<uint32_t>(background) * other.a * inverseAlpha;
+            return static_cast<uint8_t>((numerator + alpha / 2) / alpha);
+        };
         return Self{
-            static_cast<uint8_t>(other.r + r * inverseAlpha),
-            static_cast<uint8_t>(other.g + g * inverseAlpha),
-            static_cast<uint8_t>(other.b + b * inverseAlpha),
-            static_cast<uint8_t>(other.a + a * inverseAlpha)
+            blendChannel(r, other.r),
+            blendChannel(g, other.g),
+            blendChannel(b, other.b),
+            static_cast<uint8_t>((alpha + 127) / 255)
         };
     }
 

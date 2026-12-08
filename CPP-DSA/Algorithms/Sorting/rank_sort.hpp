@@ -5,6 +5,8 @@
 
 namespace Algorithms::Sorting {
 
+	/// @details Runtime requirements(s): *(@p begin...@p end) is not undefined behavior
+	/// @details Runtime suggestion(s): @p end - @p begin >= 2.
 	template <bool ASCENDING = true, DSA::concepts::Comparable T>
 		requires std::is_swappable_v<T>
 	constexpr static void rank_sort(T* const begin, T* const end)
@@ -20,6 +22,8 @@ namespace Algorithms::Sorting {
 		}
 	}
 
+	/// @details Runtime requirements(s): *(@p begin...@p end) is not undefined behavior
+	/// @details Runtime suggestion(s): @p end - @p begin >= 2.
 	template <bool ASCENDING = true, DSA::concepts::Comparable T>
 		requires std::is_swappable_v<T>
 	constexpr static void rank_sort_duplicated(T* const begin, T* const end)

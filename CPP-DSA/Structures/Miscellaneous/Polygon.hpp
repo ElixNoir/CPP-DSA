@@ -3,6 +3,10 @@
 #include "../General/Container.hpp"
 #include "Vector2.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
 namespace DSA {
 
 	template <concepts::ContainerPolicy ContainerPolicy, typename T>
@@ -15,34 +19,41 @@ namespace DSA {
 
 		using Vertex = Vector2<T>;
 
+		using Base::Base;
+
 #pragma region Methods
 
-		[[nodiscard]] constexpr T distance_between(Vertex point, INDEX count) const noexcept {
-			const T x = point.x, y = point.y;
+		[[nodiscard]] constexpr double distance_between(Vertex point, INDEX count) const noexcept {
+			if (count == 0)
+				return -std::numeric_limits<double>::infinity();
+
+			const double x = point.x, y = point.y;
 
 			bool inside = false;
-			T minimumDistanceSquared = INFINITY;
+			double minimumDistanceSquared = std::numeric_limits<double>::infinity();
 
-			const T* const data = Base::get_data();
+			const Vertex* const data = Base::get_data();
 			for (INDEX i = 0, j = count - 1; i < count; j = i++) {
-				T xi = data[i].x, yi = data[i].y;
-				T xj = data[j].x, yj = data[j].y;
+				const double xi = data[i].x, yi = data[i].y;
+				const double xj = data[j].x, yj = data[j].y;
 
 				if (((yi > y) != (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi))
 					inside = !inside;
 
-				T dx = xi - xj, dy = yi - yj;
-				if (dx != 0.0 || dy != 0.0) {
-					T t = ((x - xj) * dx + (y - yj) * dy) / (dx * dx + dy * dy);
-					t = std::clamp(t, 0.0, 1.0);
-					T projX = xj + t * dx;
-					T projY = yj + t * dy;
-					T distanceSquared = (x - projX) * (x - projX) + (y - projY) * (y - projY);
-					minimumDistanceSquared = minimumDistanceSquared < distanceSquared ? minimumDistanceSquared : distanceSquared;
-				}
+				const double dx = xi - xj, dy = yi - yj;
+				const double lengthSquared = dx * dx + dy * dy;
+				const double projection = lengthSquared == 0
+					? 0
+					: std::clamp(((x - xj) * dx + (y - yj) * dy) / lengthSquared, 0.0, 1.0);
+				const double projX = xj + projection * dx;
+				const double projY = yj + projection * dy;
+				const double distanceX = x - projX, distanceY = y - projY;
+				minimumDistanceSquared = std::min(minimumDistanceSquared, distanceX * distanceX + distanceY * distanceY);
 			}
 
-			T distance = Algorithms::Math::square_root(minimumDistanceSquared);
+			const double distance = std::sqrt(minimumDistanceSquared);
+			if (distance == 0)
+				return 0;
 			return inside ? distance : -distance;
 		}
 

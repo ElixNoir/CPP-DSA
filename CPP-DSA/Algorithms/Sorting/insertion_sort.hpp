@@ -1,11 +1,13 @@
 #pragma once
 
-#include "../../Structures/General/Comparable.hpp"
+#include "../compare.hpp"
 
 #include <algorithm>
 
 namespace Algorithms::Sorting {
 
+	/// @details Runtime requirements(s): *(@p begin...@p end) is not undefined behavior
+	/// @details Runtime suggestion(s): @p end - @p begin >= 2.
 	template <bool ASCENDING = true, DSA::concepts::Comparable T>
 		requires std::is_swappable_v<T>
 	constexpr static void insertion_sort(T* const begin, const T* const end)

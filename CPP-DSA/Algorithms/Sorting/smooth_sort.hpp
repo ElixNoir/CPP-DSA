@@ -14,7 +14,7 @@ namespace Constants {
 
 namespace Algorithms {
 
-    constexpr void sift(int* const data, int root, const int count, int p) noexcept {
+    constexpr void sift(int* const data, int root, int p) noexcept {
         while (p > 1) {
             const int right = root - 1;
             if (const int left = right - Constants::leonardo_numbers[p - 2];
@@ -34,7 +34,7 @@ namespace Algorithms {
         }
     }
 
-    constexpr void trinkle(int* const data, int root, const int length, int p, unsigned long q) noexcept {
+    constexpr void trinkle(int* const data, int root, int p, unsigned long q) noexcept {
         while (q != 1) {
             const int newRoot = root - Constants::leonardo_numbers[p];
             if (data[newRoot] <= data[root])
@@ -51,23 +51,25 @@ namespace Algorithms {
 
             q &= ~mask;
         }
-        sift(data, root, length, p);
+        sift(data, root, p);
     }
 
-    constexpr void smoothsort(int* const data, const int length) noexcept {
+    /// @details Runtime requirements(s): @p data + (0...@p count) is not undefined behavior
+    /// @details Runtime suggestion(s): @p count >= 2
+    constexpr void smoothsort(int* const data, const int count) noexcept {
         unsigned long q = 1;
         int p = 1;
 
-        for (int root = 0; root < length; ++root) {
+        for (int root = 0; root < count; ++root) {
             if ((q & 3) == 3) {
-                sift(data, root, length, p);
+                sift(data, root, p);
                 q >>= 2;
                 p += 2;
             } else {
                 if (Constants::leonardo_numbers[p - 1] == 1)
-                    trinkle(data, root, length, p, q);
+                    trinkle(data, root, p, q);
                 else
-                    sift(data, root, length, p);
+                    sift(data, root, p);
 
                 if (p == 1) {
                     q <<= 1;
@@ -80,7 +82,7 @@ namespace Algorithms {
             q |= 1;
         }
 
-        for (int root = length - 1; root >= 0; root--) {
+        for (int root = count - 1; root >= 0; root--) {
             if (p == 1) {
                 q >>= 1;
                 ++p;
@@ -88,7 +90,7 @@ namespace Algorithms {
                 q >>= (p - 1);
                 p += 2;
             }
-            trinkle(data, root, length, p, q);
+            trinkle(data, root, p, q);
         }
     }
 

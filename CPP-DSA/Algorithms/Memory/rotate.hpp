@@ -13,7 +13,7 @@ namespace Algorithms {
   {
     while (left && right) {
       if (left <= right) {
-        const size_t other = first + left;
+        T* other = first + left;
         swap_many(first, other, other);
         first = other;
         right -= left;

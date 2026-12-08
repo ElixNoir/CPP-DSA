@@ -3,6 +3,11 @@
 #include "../Miscellaneous/Bitmask.hpp"
 #include "../General/Collection.hpp"
 #include "../../Algorithms/Memory/hash.hpp"
+#include "../../Algorithms/Math/MathConstants.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
 
 namespace DSA {
 
@@ -26,11 +31,30 @@ namespace DSA {
 
 		T* data = nullptr;
 
+		[[nodiscard]] constexpr static INDEX calculate_bucket_count(const size_t initialCapacity, const double falsePositiveProbability) noexcept {
+			if (initialCapacity == 0 || falsePositiveProbability <= 0 || falsePositiveProbability >= 1)
+				return 1;
+			const double estimate = std::ceil(-static_cast<double>(initialCapacity) * std::log(falsePositiveProbability)
+			                                   / Constants::squared_natural_logarithm_of_2);
+			return static_cast<INDEX>(std::max(1.0, std::min(estimate, static_cast<double>(std::numeric_limits<INDEX>::max()))));
+		}
+
+		[[nodiscard]] constexpr static INDEX calculate_hash_count(const size_t initialCapacity, const INDEX bucketCount) noexcept {
+			if (initialCapacity == 0)
+				return 1;
+			const double estimate = std::round(static_cast<double>(bucketCount) * Constants::natural_logarithm_of_2 / initialCapacity);
+			return static_cast<INDEX>(std::max(1.0, std::min(estimate, static_cast<double>(std::numeric_limits<INDEX>::max()))));
+		}
+
+		[[nodiscard]] constexpr static INDEX storage_count(const INDEX bucketCount) noexcept {
+			return bucketCount / bit_count + (bucketCount % bit_count != 0);
+		}
+
 #pragma endregion
 
 #pragma region Methods
 
-		constexpr uintmax_t hash_again(const uintmax_t hash) noexcept {
+		constexpr uintmax_t hash_again(const uintmax_t hash) const noexcept {
 			uintmax_t result = hash ^ 0x9e3779b97f4a7c15ULL;
 
 			result ^= result >> 30;
@@ -42,18 +66,18 @@ namespace DSA {
 			return result | 1;
 		}
 
-		constexpr void hashes(T* const destination, const KEY& key) const noexcept {
+		constexpr void hashes(INDEX* const destination, const KEY& key) const noexcept {
 			const uintmax_t hash1 = Algorithms::hash(key);
 			const uintmax_t hash2 = hash_again(hash1);
 			for (size_t index = 0; index < hash_count; ++index)
 				destination[index] = (hash1 + index * hash2) % bucket_count;
 		}
 
-		constexpr void hashes_power_of_2(T* const destination, const KEY& key) const noexcept {
+		constexpr void hashes_power_of_2(INDEX* const destination, const KEY& key) const noexcept {
 			const uintmax_t hash1 = Algorithms::hash(key);
 			const uintmax_t hash2 = hash_again(hash1);
 			for (size_t index = 0; index < hash_count; ++index)
-				destination[index] = (hash1 + index * hash2) & bucket_count;
+				destination[index] = (hash1 + index * hash2) & (bucket_count - 1);
 		}
 
 #pragma endregion
@@ -64,8 +88,13 @@ namespace DSA {
 
 		BloomFilter(const size_t initialCapacity, const double falsePositiveProbability)
 			noexcept (concepts::NothrowResizableStorage<Base>)
-		: Base(bucket_count >> bit_shift),
-			bucket_count(static_cast<double>(initialCapacity) * -natural_logarithm(falsePositiveProbability) / Constants::squared_natural_logarithm_of_2), hash_count(bucket_count * Constants::natural_logarithm_of_2 / initialCapacity) {}
+		: Base(storage_count(calculate_bucket_count(initialCapacity, falsePositiveProbability))),
+			bucket_count(calculate_bucket_count(initialCapacity, falsePositiveProbability)),
+			hash_count(calculate_hash_count(initialCapacity, bucket_count)), data(Base::get_data()) {
+			assert(initialCapacity > 0, "Bloom filter capacity must be positive");
+			assert(falsePositiveProbability > 0 && falsePositiveProbability < 1, "False-positive probability must be between zero and one");
+			Base::zero();
+		}
 
 #pragma endregion
 

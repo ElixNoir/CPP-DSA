@@ -3,6 +3,8 @@
 #include "Math.hpp"
 #include "../../Structures/Miscellaneous/Vector2.hpp"
 
+#include <iterator>
+
 namespace Algorithms::Geometry {
 
 	using DSA::Vector2;
@@ -15,16 +17,21 @@ namespace Algorithms::Geometry {
 
 	template <typename T, std::input_iterator ITERATOR>
 	constexpr static double area_of_polygon_signed(ITERATOR begin, ITERATOR end) noexcept {
+		if (begin == end)
+			return 0;
+
+		const Vector2<T> firstPoint = *begin;
+		Vector2<T> previousPoint = firstPoint;
 		double sum = 0;
-		Vector2<T>& point = *begin;
-		Vector2<T>& previousPoint = point;
-		for (auto iterator = std::next(begin); iterator != end; ++iterator) {
-			point = *iterator;
-			sum += point.x * point.y - previousPoint.x * previousPoint.y;
+		for (++begin; begin != end; ++begin) {
+			const Vector2<T> point = *begin;
+			sum += static_cast<double>(previousPoint.x) * point.y
+			       - static_cast<double>(point.x) * previousPoint.y;
 			previousPoint = point;
 		}
-		point = *begin;
-		return (sum + point.x * point.y - previousPoint.x * previousPoint.y) / 2;
+		sum += static_cast<double>(previousPoint.x) * firstPoint.y
+		       - static_cast<double>(firstPoint.x) * previousPoint.y;
+		return sum / 2;
 	}
 
 	template <typename T>
@@ -38,15 +45,16 @@ namespace Algorithms::Geometry {
 	}
 
 	template <typename T>
-	constexpr static T area_of_triangle_signed(const Vector2<T> vertex1, const Vector2<T> vertex2, const Vector2<T> vertex3) noexcept {
-		return ((vertex2.x - vertex1.x) * (vertex3.y - vertex1.y)
-		        - (vertex2.y - vertex1.y) * (vertex2.x - vertex1.x)) / 2;
+	constexpr static double area_of_triangle_signed(const Vector2<T> vertex1, const Vector2<T> vertex2, const Vector2<T> vertex3) noexcept {
+		return ((static_cast<double>(vertex2.x) - vertex1.x) * (static_cast<double>(vertex3.y) - vertex1.y)
+		        - (static_cast<double>(vertex2.y) - vertex1.y) * (static_cast<double>(vertex3.x) - vertex1.x)) / 2;
 	}
 
 	template <typename T>
-	constexpr static T area_of_triangle(const T sideLength1, const T sideLength2, const T sideLength3) noexcept {
-		const T s = (sideLength1 + sideLength2 + sideLength3) / 2;
-		return Math::square_root(s * (s - sideLength1) * (s - sideLength2) * (s - sideLength3));
+	constexpr static double area_of_triangle(const T sideLength1, const T sideLength2, const T sideLength3) noexcept {
+		const double a = sideLength1, b = sideLength2, c = sideLength3;
+		const double s = (a + b + c) / 2;
+		return Math::square_root(s * (s - a) * (s - b) * (s - c));
 	}
 
 #pragma endregion
@@ -54,14 +62,25 @@ namespace Algorithms::Geometry {
 #pragma region Perimeter
 
 	constexpr static double circumference_of_circle(const double diameter) noexcept {
-		return diameter * Constants::pies;
+		return diameter * Constants::pi;
 	}
 
 	template <typename T, std::input_iterator ITERATOR>
 	constexpr static double perimeter_of_polygon(ITERATOR begin, ITERATOR end) noexcept {
+		if (begin == end)
+			return 0;
+
+		const Vector2<T> firstPoint = *begin;
+		Vector2<T> previousPoint = firstPoint;
 		double sum = 0;
-		for (auto iterator = std::next(begin); iterator != end; ++iterator)
-			sum += hypotenuse(*iterator);
+		for (++begin; begin != end; ++begin) {
+			const Vector2<T> point = *begin;
+		sum += Math::hypotenuse(static_cast<double>(point.x) - previousPoint.x,
+		                        static_cast<double>(point.y) - previousPoint.y);
+			previousPoint = point;
+		}
+		sum += Math::hypotenuse(static_cast<double>(firstPoint.x) - previousPoint.x,
+		                        static_cast<double>(firstPoint.y) - previousPoint.y);
 		return sum;
 	}
 

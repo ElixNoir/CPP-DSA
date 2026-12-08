@@ -45,11 +45,11 @@ namespace Algorithms {
 			from /= 3;
 
 		if constexpr (TO == Metric::Length::CENTIMETERS)
-			return from * 3.048;
+			return from * 30.48;
 		if constexpr (TO == Metric::Length::DECAMETERS)
 			return from * 0.03048;
 		if constexpr (TO == Metric::Length::DECIMETERS)
-			return from * 30.48;
+			return from * 3.048;
 		if constexpr (TO == Metric::Length::HECTOMETERS)
 			return from * 0.003048;
 		if constexpr (TO == Metric::Length::KILOMETERS)
@@ -57,7 +57,7 @@ namespace Algorithms {
 		if constexpr (TO == Metric::Length::METERS)
 			return from * 0.3048;
 		if constexpr (TO == Metric::Length::MILLIMETERS)
-			return from * 3048;
+			return from * 304.8;
 
 		return 0;
 	}

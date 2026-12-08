@@ -48,7 +48,7 @@ namespace DSA {
 		}
 
 		template <Direction DIRECTION = Direction::Forward, bool ONES>
-		constexpr BitIndex find_bit(const INDEX begin, const INDEX end) const noexcept {
+		constexpr BitIndex find_bit(INDEX begin, INDEX end) const noexcept {
 			int bitOffset;
 			if constexpr (DIRECTION == Direction::Forward) {
 				while (begin < end) {

@@ -35,7 +35,7 @@ namespace DSA {
 		{
 			T* const newBlock = static_cast<T*>(std::realloc(reinterpret_cast<void*>(block), size * sizeof(T)));
 			if constexpr (!IGNORE_FAILED_ALLOCATION)
-				if (block == nullptr)
+				if (newBlock == nullptr && size != 0)
 					throw std::bad_alloc();
 			return newBlock;
 		}

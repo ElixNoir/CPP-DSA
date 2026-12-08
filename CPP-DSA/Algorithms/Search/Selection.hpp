@@ -1,43 +1,40 @@
 #pragma once
 
 #include "../../Structures/General/Comparable.hpp"
-#include "../random.hpp"
 #include "../Memory/swap.hpp"
+#include "../../Structures/Generators/Random/PseudoRandomNumberGenerator.hpp"
 
 namespace Algorithms::Selection {
 
-	template <DSA::concepts::Comparable T>
+	template <DSA::concepts::Comparable T, DSA::concepts::PseudoRandomNumberGenerator RANDOM_NUMBER_GENERATOR>
 		requires std::is_swappable_v<T>
-	[[nodiscard]] constexpr T quick_select(T* data, size_t left, size_t right, const size_t k)
+	[[nodiscard]] constexpr T quick_select(T* data, size_t left, size_t right, const size_t k, RANDOM_NUMBER_GENERATOR& randomNumberGenerator)
 		noexcept (std::is_nothrow_swappable_v<T>)
 	{
-		const T* end = data + right;
 		while (true) {
 			if (left == right)
 				return data[left];
 
-			size_t pivotIndex = random(left, right);
-			T& pivotValue = data[pivotIndex];
+			const size_t range = right - left + 1;
+			const size_t pivotIndex = left + randomNumberGenerator.next_u64() % range;
+			swap(data[pivotIndex], data[right]);
 
-			swap(pivotValue, data[right]);
-			pivotIndex = left;
-			for (T* cursor = data + left; cursor < end; ++cursor) {
-				if (*cursor < pivotValue) {
-					swap(*cursor, pivotValue);
-					++pivotIndex;
+			size_t partitionIndex = left;
+			for (size_t index = left; index < right; ++index) {
+				if (data[index] < data[right]) {
+					swap(data[index], data[partitionIndex]);
+					++partitionIndex;
 				}
 			}
-			swap(pivotValue, data[right]);
+			swap(data[partitionIndex], data[right]);
 
-			if (k == pivotIndex)
+			if (k == partitionIndex)
 				return data[k];
 
-			if (k < pivotIndex) {
-				right = pivotIndex - 1;
-				end = data + right;
-			}
+			if (k < partitionIndex)
+				right = partitionIndex - 1;
 			else
-				left = pivotIndex + 1;
+				left = partitionIndex + 1;
 		}
 	}
 

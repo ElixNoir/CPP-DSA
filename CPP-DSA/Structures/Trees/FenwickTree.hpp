@@ -4,6 +4,7 @@
 #include "../General/Iterator.hpp"
 
 #include <bit>
+#include <initializer_list>
 
 namespace DSA {
 
@@ -22,51 +23,41 @@ namespace DSA {
 
 #pragma region Constructors & Destructors
 
-		FenwickTree(std::initializer_list<T> initializerList) noexcept : Base(initializerList.size()) {
-			const INDEX size = Base::get_size();
-			Base::zero();
-			const auto iterator = initializerList.begin();
-			for (INDEX index = 0; index < size; ++index) {
-				Base::get(index) += *(iterator++);
-				INDEX parentIndex = index + (index & -index);
-				if (parentIndex < size)
-					Base::get(parentIndex) += Base::get(index);
-			}
+		FenwickTree(std::initializer_list<T> initializerList) : Base(initializerList.size() + 1) {
+			build(initializerList.begin(), static_cast<INDEX>(initializerList.size()));
 		}
 
 		template <concepts::InputIterator<T> ITERATOR>
-		FenwickTree(ITERATOR iterator, INDEX count) noexcept : Base(count) {
-			Base::zero();
-			for (INDEX index = 0; index < count; ++index) {
-				Base::get(index) += *(iterator++);
-				INDEX parentIndex = index + (index & -index);
-				if (parentIndex < count)
-					Base::get(parentIndex) += Base::get(index);
-			}
+		FenwickTree(ITERATOR iterator, INDEX count) : Base(count + 1) {
+			build(iterator, count);
 		}
 
 		template <concepts::InputIterator<T> ITERATOR>
 		constexpr void build(ITERATOR iterator) {
-			const INDEX size = Base::get_size();
+			build(iterator, Base::get_size());
+		}
 
-			INDEX index = 0;
-			for (const auto& value : iterator) {
-				if (index == size)
-					break;
+		template <concepts::InputIterator<T> ITERATOR>
+		constexpr void build(ITERATOR iterator, const INDEX count) {
+			assert(count < Base::get_capacity(), "Fenwick tree requires one sentinel slot");
+			Base::zero();
+			Base::set_size(count);
 
-				Base::get(index) = value;
-				++index;
-			}
+			for (INDEX index = 1; index <= count; ++index, ++iterator)
+				Base::get(index) = *iterator;
 
-			for (index = 0; index < size; ++index) {
-				INDEX parentIndex = index | (index + 1);
-				if (parentIndex < size)
+			for (INDEX index = 1; index <= count; ++index) {
+				const INDEX parentIndex = index + (index & -index);
+				if (parentIndex <= count)
 					Base::get(parentIndex) += Base::get(index);
 			}
 		}
 
 		constexpr void build_ones(const INDEX length) noexcept {
-			for (INDEX index = 0; index < length; ++index)
+			assert(length < Base::get_capacity(), "Fenwick tree requires one sentinel slot");
+			Base::zero();
+			Base::set_size(length);
+			for (INDEX index = 1; index <= length; ++index)
 				Base::get(index) = index & -index;
 		}
 
@@ -80,18 +71,16 @@ namespace DSA {
 			INDEX index = 0;
 			T sum{};
 
-			// Start from the highest power of 2 <= n_
 			const INDEX size = Base::get_size();
-			for (INDEX step = highest_power_of_two(size); step > 0; step >>= 1) {
-				INDEX next = index + step;
-				const T value = Base::get(next);
-				if (next <= size && sum + value < target) {
+			for (INDEX step = static_cast<INDEX>(std::bit_floor(size)); step > 0; step >>= 1) {
+				const INDEX next = index + step;
+				if (next <= size && sum + Base::get(next) < target) {
 					index = next;
-					sum += value;
+					sum += Base::get(next);
 				}
 			}
 
-			return index + 1;
+			return index;
 		}
 
 		[[nodiscard]] constexpr INDEX upper_bound(T target) const noexcept {
@@ -99,35 +88,45 @@ namespace DSA {
 			T sum{};
 
 			const INDEX size = Base::get_size();
-			for (INDEX step = highest_power_of_two(size); step > 0; step >>= 1) {
-				INDEX next = index + step;
-				const T value = Base::get(next);
-				if (next <= size && sum + value <= target) {
+			for (INDEX step = static_cast<INDEX>(std::bit_floor(size)); step > 0; step >>= 1) {
+				const INDEX next = index + step;
+				if (next <= size && sum + Base::get(next) <= target) {
 					index = next;
-					sum += value;
+					sum += Base::get(next);
 				}
 			}
 
-			return index + 1;
+			return index;
 		}
 
 #pragma endregion
 
 #pragma region Mutation
 
-		[[nodiscard]] constexpr bool can_set_value(INDEX index, T newValue) const noexcept {
-			return newValue >= Base::get(index);
+		[[nodiscard]] constexpr bool can_set_value(INDEX index, T) const noexcept {
+			return index < Base::get_size();
 		}
 
 		constexpr void set_value(INDEX index, T data) noexcept {
-			update(index, data - Base::get(index));
+			assert(index < Base::get_size(), "Fenwick index is outside the tree");
+			const T oldValue = range_sum(index, index + 1);
+			const INDEX size = Base::get_size();
+			const T delta = data >= oldValue ? data - oldValue : oldValue - data;
+			INDEX treeIndex = index + 1;
+			while (treeIndex <= size) {
+				if (data >= oldValue)
+					Base::get(treeIndex) += delta;
+				else
+					Base::get(treeIndex) -= delta;
+				treeIndex += treeIndex & -treeIndex;
+			}
 		}
 
 		constexpr void update(INDEX index, T delta) noexcept {
 			const INDEX size = Base::get_size();
-			while (index < size) {
-				Base::get(index) += delta;
-				index |= index + 1;
+			assert(index < size, "Fenwick index is outside the tree");
+			for (INDEX treeIndex = index + 1; treeIndex <= size; treeIndex += treeIndex & -treeIndex) {
+				Base::get(treeIndex) += delta;
 			}
 		}
 
@@ -136,8 +135,8 @@ namespace DSA {
 #pragma region Queries
 
 		[[nodiscard]] constexpr T prefix_sum(INDEX index) const noexcept {
-			T sum = Base::get(0);
-
+			assert(index <= Base::get_size(), "Prefix boundary is outside the tree");
+			T sum{};
 			while (index > 0) {
 				sum += Base::get(index);
 				index -= index & -index;
@@ -147,17 +146,12 @@ namespace DSA {
 		}
 
 		[[nodiscard]] constexpr T range_sum(INDEX left, INDEX right) const noexcept {
+			assert(left <= right && right <= Base::get_size(), "Range is outside the tree");
 			return prefix_sum(right) - prefix_sum(left);
 		}
 
 		[[nodiscard]] constexpr T total_sum() const noexcept {
-			T sum = Base::get(0);
-
-			const INDEX size = Base::get_size();
-			for (INDEX index = size; index > 0; index -= (index & -index))
-				sum += Base::get(index);
-
-			return sum;
+			return prefix_sum(Base::get_size());
 		}
 
 #pragma endregion

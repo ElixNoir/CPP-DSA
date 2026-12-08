@@ -90,7 +90,7 @@ public:
 
     Buffer() = delete;
 
-    explicit Buffer(const size_t maximumCapacity) : data(map()), maximum_index(align_to_page(maximumCapacity * sizeof(T), system_page_size())) {}
+    explicit Buffer(const size_t maximumCapacity) : maximum_index(align_to_page(maximumCapacity * sizeof(T), system_page_size())), data(map()) {}
 
     Buffer(const Buffer&) = delete;
     Buffer& operator=(const Buffer&) = delete;

@@ -231,7 +231,9 @@ namespace DSA {
 				data = newData;
 			}
 
-			constexpr void set_data(T* const newData) noexcept {
+			constexpr void set_data(T* const newData) noexcept
+				requires (!std::same_as<std::remove_cv_t<T>, std::byte>)
+			{
 				data = reinterpret_cast<std::byte*>(const_cast<std::remove_cv_t<T>*>(newData));
 			}
 

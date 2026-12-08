@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <cstddef>
 #include <immintrin.h>
 
 namespace Algorithms {
@@ -34,39 +35,20 @@ namespace Algorithms {
 
     // Reorders 64 int16_t values (4 x __m256i rows, 16 elements per register) into zigzag order
     inline void zigzag8x8_epi16(__m256i& v0, __m256i& v1, __m256i& v2, __m256i& v3) noexcept {
-        // 1. Align elements into 64-bit chunks across 128-bit lanes first,
-        // or use _mm256_permutevar8x32_epi32 on packed 32-bit pairs.
-        // The cleanest 12-instruction AVX2 sequence uses 8x32-bit lane permutes + byte shuffles:
+        alignas(32) int16_t input[64];
+        alignas(32) int16_t output[64];
+        _mm256_store_si256(reinterpret_cast<__m256i*>(input), v0);
+        _mm256_store_si256(reinterpret_cast<__m256i*>(input + 16), v1);
+        _mm256_store_si256(reinterpret_cast<__m256i*>(input + 32), v2);
+        _mm256_store_si256(reinterpret_cast<__m256i*>(input + 48), v3);
 
-        // Pre-route 32-bit pairs (2x int16_t) across the 8 lanes of each YMM register
-        const __m256i p0 = _mm256_setr_epi32(0, 4, 1, 5, 2, 6, 3, 7);
+        for (size_t index = 0; index < 64; ++index)
+            output[index] = input[ZIGZAG_ORDER[index]];
 
-        // Step A: Transpose 128-bit lanes so rows 0..3 and 4..7 share registers
-        __m256i t0 = _mm256_permute2x128_si256(v0, v1, 0x20); // Rows 0, 2
-        __m256i t1 = _mm256_permute2x128_si256(v0, v1, 0x31); // Rows 1, 3
-        __m256i t2 = _mm256_permute2x128_si256(v2, v3, 0x20); // Rows 4, 6
-        __m256i t3 = _mm256_permute2x128_si256(v2, v3, 0x31); // Rows 5, 7
-
-        // Step B: Pack/shuffle 16-bit elements within lanes and blend into final zigzag vectors
-        // (For full 64-element exact routing without AVX-512 VBMI, gathering via 32-bit
-        // permutes or storing to an aligned L1 buffer and loading with shuffle masks is optimal)
-        alignas(32) int16_t tmp[64];
-        _mm256_store_si256(reinterpret_cast<__m256i*>(tmp + 0),  v0);
-        _mm256_store_si256(reinterpret_cast<__m256i*>(tmp + 16), v1);
-        _mm256_store_si256(reinterpret_cast<__m256i*>(tmp + 32), v2);
-        _mm256_store_si256(reinterpret_cast<__m256i*>(tmp + 48), v3);
-
-        // Gather 16-bit elements into 32-bit lanes via _mm256_i32gather_epi32 or
-        // pack pre-shifted 16-bit lanes using 4x shuffles + ORs:
-        const __m256i mask_lo = _mm256_set1_epi32(0x0000FFFF);
-
-        // Each out_i packs 16 int16_t values using 8x32 permutes of overlapping 32-bit words
-        // Example for first 16 zigzag elements (indices 0,1, 8,16, 9,2, 3,10, 17,24, 32,25, 18,11, 4,5):
-        const __m256i idx0_even = _mm256_setr_epi32(0, 4, 4, 1, 8, 16, 9, 2); // word offsets in tmp
-        const __m256i idx0_odd  = _mm256_setr_epi32(0, 8, 1, 5, 12, 12, 5, 2);
-
-        // Note: On modern x86 (Zen 3+, Alder Lake+), direct L1 scalar/SWAR packing or
-        // AVX-512VBMI (_mm512_permutexvar_epi16) outperforms multi-stage AVX2 lane blends.
+        v0 = _mm256_load_si256(reinterpret_cast<const __m256i*>(output));
+        v1 = _mm256_load_si256(reinterpret_cast<const __m256i*>(output + 16));
+        v2 = _mm256_load_si256(reinterpret_cast<const __m256i*>(output + 32));
+        v3 = _mm256_load_si256(reinterpret_cast<const __m256i*>(output + 48));
     }
 
 }

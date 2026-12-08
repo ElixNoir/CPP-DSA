@@ -15,21 +15,29 @@ namespace DSA {
 
     protected:
 
+#pragma region Properties
+
         Reflection types[CAPACITY]{};
         INDEX size = 0;
 
+#pragma endregion
+
     public:
 
-        template <typename T>
-        [[nodiscard]] constexpr INDEX add() const noexcept {
-            const INDEX index = size;
-            types[index] = ReflectionOf<T>();
-            return index;
-        }
+#pragma region Methods
 
         [[nodiscard]] constexpr INDEX get_size() const noexcept {
             return size;
         }
+
+        template <typename T>
+        [[nodiscard]] constexpr INDEX add() noexcept {
+            const INDEX index = size++;
+            types[index] = ReflectionOf<T>();
+            return index;
+        }
+
+#pragma endregion
 
     };
 

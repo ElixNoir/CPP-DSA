@@ -2,6 +2,7 @@
 
 #include "../Algorithms/Math/Math.hpp"
 #include "../Algorithms/Memory/Memory.hpp"
+#include "Debug.hpp"
 
 namespace DSA {
 

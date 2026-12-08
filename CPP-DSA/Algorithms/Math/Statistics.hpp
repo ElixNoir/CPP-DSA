@@ -5,6 +5,7 @@
 #include "../../Structures/General/Iterator.hpp"
 #include "MathConstants.hpp"
 #include "../Search/Selection.hpp"
+#include "../../Structures/Generators/Random/Xoshiro256.hpp"
 
 namespace Algorithms::Statistics {
 
@@ -36,7 +37,8 @@ namespace Algorithms::Statistics {
 	constexpr T median_of(T* value, const size_t count)
 		noexcept (std::is_nothrow_swappable_v<T>)
 	{
-		return Selection::quick_select(value, 0, count, (count + 1) >> 1);
+		DSA::Xoshiro256 randomNumberGenerator{0x6A09E667F3BCC909ULL};
+		return Selection::quick_select(value, 0, count - 1, count >> 1, randomNumberGenerator);
 	}
 
 	template <typename T, DSA::concepts::InputIterator<T> ITERATOR>
@@ -179,16 +181,21 @@ namespace Algorithms::Statistics {
 #pragma region CDF
 
 	constexpr double gamma_greater_cdf(const uint64_t shape, const double rate, const double value) noexcept {
-		double sum = 0;
+		if (shape == 0 || rate < 0 || value < 0)
+			return 0;
 		const double x = value * rate;
-		for (int k = 0; k < shape; ++k)
-			sum += Math::power(x, k) / static_cast<double>(Constants::Factorials[k]);
+		double sum = 0;
+		double term = 1;
+		for (uint64_t k = 0; k < shape; ++k) {
+			sum += term;
+			term *= x / static_cast<double>(k + 1);
+		}
 		return sum * Math::exponential(-x);
 	}
 
 	constexpr double gamma_shape_of_2_greater_cdf(const double rate, const double value) noexcept {
-		const double d = value / rate;
-		return Math::exponential(-d) * (d + 1.0);
+		const double x = value * rate;
+		return Math::exponential(-x) * (x + 1.0);
 	}
 
 	constexpr double gamma_less_cdf(const uint64_t shape, const double rate, const double value) noexcept {
@@ -196,7 +203,7 @@ namespace Algorithms::Statistics {
 	}
 
 	constexpr double gamma_shape_of_2_less_cdf(const double rate, const double value) noexcept {
-		return 1.0 - gamma_shape_of_2_greater_cdf(value, rate);
+		return 1.0 - gamma_shape_of_2_greater_cdf(rate, value);
 	}
 
 #pragma endregion
@@ -206,10 +213,12 @@ namespace Algorithms::Statistics {
 	}
 
 	constexpr double gamma_pdf(const double shape, const double rate, const double value) noexcept {
+		if (shape <= 0 || rate < 0 || value < 0)
+			return 0;
 		return Math::power(rate, shape)
 		       * Math::power(value, shape - 1)
 		       * Math::exponential(-value * rate)
-		       / Combinatorics::ln_abs_gamma(value);
+		       * Math::exponential(-Combinatorics::ln_abs_gamma(shape));
 	}
 
 	constexpr double gamma_variance(const double shape, const double rate) noexcept {

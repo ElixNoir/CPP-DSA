@@ -5,6 +5,9 @@
 #include "../Miscellaneous/String.hpp"
 #include "BinaryTree.hpp"
 
+#include <memory>
+#include <vector>
+
 #pragma endregion
 
 namespace DSA {
@@ -12,12 +15,11 @@ namespace DSA {
 	namespace concepts {
 
 		template <typename T>
-		concept PatriciaTreeNode = BinaryTreeNode<T> && requires(T t) {
+		concept PatriciaTreeNode = BinaryTreeValueNode<T> && requires(T t) {
 
 			typename T::T;
 
 			{ t.bit_index } -> std::same_as<uint32_t>;
-			{ t.key } -> std::same_as<typename T::T*>;
 
 		};
 
@@ -27,59 +29,63 @@ namespace DSA {
 	}
 
 	template <concepts::PatriciaTreeKey T_, std::unsigned_integral NODE_REFERENCE_TYPE = uint32_t>
-	struct PatriciaTreeNode : public BinaryTreeNode<NODE_REFERENCE_TYPE> {
+	struct PatriciaTreeNode : public BinaryTreeValueNode<T_, NODE_REFERENCE_TYPE> {
 
 		using T = T_;
 
 #pragma region Properties
 
 		uint32_t bit_index = 0;
-		T key;
-
 #pragma endregion
 
 	};
 
 	template <concepts::ContainerPolicy ContainerPolicy, typename T_ = String>
-	class PatriciaTree : public BinaryTree<ContainerPolicy, PatriciaTreeNode<T_, typename ContainerPolicy::INDEX>> { //! incomplete
+	class PatriciaTree : public BinaryTree<ContainerPolicy, PatriciaTreeNode<T_, typename ContainerPolicy::INDEX>> {
 	public:
 
-		using Base = BinaryTree<ContainerPolicy, PatriciaTreeNode<typename ContainerPolicy::INDEX>>;
+		using Base = BinaryTree<ContainerPolicy, PatriciaTreeNode<T_, typename ContainerPolicy::INDEX>>;
 		using typename Base::INDEX;
 		using typename Base::T;
 
-		using KEY = T::T;
+		using KEY = T_;
 
 	protected:
 
 #pragma region Methods
 
-		constexpr static bool get_bit(const KEY key, const uint32_t bitIndex) noexcept {
-			size_t byte_pos = static_cast<size_t>(bitIndex) >> 3;
-			if (byte_pos >= key.get_size())
+		constexpr static bool get_bit(const KEY& key, const uint32_t bitIndex) noexcept {
+			const size_t bytePosition = static_cast<size_t>(bitIndex) >> 3;
+			if (bytePosition == key.get_size())
+				return (bitIndex & 7) == 0;
+			if (bytePosition > key.get_size())
 				return false;
-			return (key[byte_pos] >> (7 - (bitIndex & 7))) & 1;
+			return (static_cast<uint8_t>(key[bytePosition]) >> (7 - (bitIndex & 7))) & 1;
 		}
 
-		constexpr static uint32_t first_differing_bit(const KEY key1, const KEY key2) noexcept {
-			const size_t maxBits = ((key1.get_size() > key2.get_size() ? key1.get_size() : key2.get_size()) + 1) << 3;
+		constexpr static uint32_t first_differing_bit(const KEY& key1, const KEY& key2) noexcept {
+			const size_t maxSize = key1.get_size() > key2.get_size() ? key1.get_size() : key2.get_size();
+			const size_t maxBits = (maxSize << 3) + 1;
 			for (size_t bitIndex = 0; bitIndex < maxBits; ++bitIndex)
 				if (get_bit(key1, bitIndex) != get_bit(key2, bitIndex))
-					return bitIndex;
+					return static_cast<uint32_t>(bitIndex);
 
-			return -1;
+			return std::numeric_limits<uint32_t>::max();
 		}
 
-		[[nodiscard]] constexpr INDEX search_closest(const KEY key, const INDEX begin) const noexcept {
+		[[nodiscard]] constexpr INDEX search_closest(const KEY& key, const INDEX begin) const noexcept {
 			INDEX index = begin;
-			int previousBit = -1;
+			int64_t previousBit = -1;
 
 			while (index != Base::invalid_index) {
 				const T& node = Base::get(index);
-				if (node.data.bit_index <= previousBit)
+				if (node.bit_index <= previousBit)
 					break;
-				previousBit = node.data.bit_index;
-				index = get_bit(key, previousBit) ? node.right : node.left;
+				previousBit = node.bit_index;
+				const INDEX nextIndex = get_bit(key, static_cast<uint32_t>(previousBit)) ? node.right : node.left;
+				if (nextIndex == index)
+					break;
+				index = nextIndex;
 			}
 
 			return index;
@@ -93,6 +99,25 @@ namespace DSA {
 
 		using Base::Base;
 
+		~PatriciaTree() noexcept {
+			if constexpr (!std::is_trivially_destructible_v<T>) {
+				const INDEX allocatedTop = Base::get_allocated_top();
+				for (INDEX index = 0; index < allocatedTop; ++index) {
+					bool isFree = false;
+					for (INDEX freeIndex = Base::get_free_root(); freeIndex != Base::invalid_index; freeIndex = Base::right_of(freeIndex)) {
+						if (freeIndex == index) {
+							isFree = true;
+							break;
+						}
+					}
+					if (!isFree)
+						std::destroy_at(&Base::get(index));
+				}
+				Base::set_root(Base::invalid_index);
+				Base::set_size(0);
+			}
+		}
+
 #pragma endregion
 
 #pragma region Methods
@@ -100,38 +125,37 @@ namespace DSA {
 #pragma region Contains, Insert, & Remove
 
 		[[nodiscard]] constexpr bool contains(const KEY& key) const noexcept {
-			if (Base::root == Base::invalid_index)
+			if (!Base::has_root())
 				return false;
 
-			INDEX closest = search_closest(key, Base::root);
-			return closest != Base::invalid_index && key == Base::get(closest);
+			const INDEX closest = search_closest(key, Base::get_root());
+			return closest != Base::invalid_index && key == Base::get(closest).value;
 		}
 
 		constexpr void add(const KEY& key) noexcept {
-			if (Base::root == Base::invalid_index) {
-				INDEX newRoot = Base::allocate();
-				Base::root = newRoot;
-				Base::get(newRoot) = T{
-					newRoot,
-					newRoot,
-					0,
-					key
-				};
+			if (!Base::has_root()) {
+				const INDEX newRoot = Base::allocate(key);
+				T& node = Base::get(newRoot);
+				node.bit_index = 0;
+				node.left = node.right = newRoot;
+				Base::set_root(newRoot);
 				return;
 			}
 
-			INDEX closest = search_closest(key, Base::root);
-			if (key == Base::get(closest))
+			const INDEX closest = search_closest(key, Base::get_root());
+			if (key == Base::get(closest).value)
 				return;
-			uint32_t diffBit = first_differing_bit(key, closest.data.key);
+			const uint32_t diffBit = first_differing_bit(key, Base::get(closest).value);
+			if (diffBit == std::numeric_limits<uint32_t>::max())
+				return;
 
 			INDEX parent = Base::invalid_index;
-			INDEX index = Base::root;
-			uint32_t previousBit = -1;
+			INDEX index = Base::get_root();
+			int64_t previousBit = -1;
 
 			while (index != Base::invalid_index) {
 				const T& node = Base::get(index);
-				uint32_t bitIndex = node.data.bit_index;
+				const uint32_t bitIndex = node.bit_index;
 				if (bitIndex <= previousBit || bitIndex >= diffBit)
 					break;
 
@@ -140,104 +164,55 @@ namespace DSA {
 				index = get_bit(key, bitIndex) ? node.right : node.left;
 			}
 
-			INDEX newIndex = Base::allocate();
-			uint32_t branchBit = get_bit(key, diffBit);
-
-			Base::get(newIndex) = T{
-				branchBit ? index : newIndex,
-				branchBit ? newIndex : index,
-				diffBit,
-				key
-			};
+			const INDEX newIndex = Base::allocate(key);
+			T& newNode = Base::get(newIndex);
+			newNode.bit_index = diffBit;
+			const bool branchBit = get_bit(key, diffBit);
+			newNode.left = branchBit ? index : newIndex;
+			newNode.right = branchBit ? newIndex : index;
 
 			if (parent == Base::invalid_index)
-				Base::root = newIndex;
+				Base::set_root(newIndex);
 			else {
-				if (T& parent_node = Base::get(parent); get_bit(key, parent_node.data.bit_index))
-					parent_node.right = newIndex;
+				if (T& parentNode = Base::get(parent); get_bit(key, parentNode.bit_index))
+					parentNode.right = newIndex;
 				else
-					parent_node.left = newIndex;
+					parentNode.left = newIndex;
 			}
 		}
 
-		constexpr bool remove(const KEY& key) noexcept {
-			INDEX backParent = Base::invalid_index;
-			INDEX index = Base::root;
-			uint32_t previousBit = -1;
+		constexpr bool remove(const KEY& key) {
+			if (!Base::has_root())
+				return false;
 
-			while (index != Base::invalid_index) {
+			const INDEX target = search_closest(key, Base::get_root());
+			if (target == Base::invalid_index || !(key == Base::get(target).value))
+				return false;
+
+			std::vector<bool> visited(Base::get_allocated_top(), false);
+			std::vector<INDEX> pending{ Base::get_root() };
+			std::vector<INDEX> active;
+			std::vector<KEY> remainingKeys;
+			while (!pending.empty()) {
+				const INDEX index = pending.back();
+				pending.pop_back();
+				if (index == Base::invalid_index || visited[index])
+					continue;
+				visited[index] = true;
+				active.push_back(index);
 				const T& node = Base::get(index);
-				if (node.data.bit_index <= previousBit)
-					break;
-				previousBit = node.data.bit_index;
-				backParent = index;
-				index = get_bit(key, previousBit) ? node.right : node.left;
+				if (index != target)
+					remainingKeys.push_back(node.value);
+				pending.push_back(node.left);
+				pending.push_back(node.right);
 			}
 
-			INDEX target = index;
-			if (target == Base::invalid_index)
-				return false;
+			Base::set_root(Base::invalid_index);
+			for (const INDEX index : active)
+				Base::deallocate(index);
+			for (const KEY& remainingKey : remainingKeys)
+				add(remainingKey);
 
-			const T& targetNode = Base::get(target);
-			if (!key != targetNode.data.key)
-				return false;
-
-			if (target == Base::root && targetNode.left == target && targetNode.right == target) {
-				Base::root = Base::invalid_index;
-				Base::deallocate(target);
-				return true;
-			}
-
-			if (backParent == target) {
-				INDEX targetParent = Base::invalid_index;
-				INDEX walk = Base::root;
-				while (walk != target) {
-					targetParent = walk;
-					const T& walk_node = Base::get(walk);
-					walk = get_bit(key, walk_node.data.bit_index) ? walk_node.right : walk_node.left;
-				}
-
-				INDEX replacement = (targetNode.left == target) ? targetNode.right : targetNode.left;
-
-				if (targetParent == Base::invalid_index)
-					Base::root = replacement;
-				else {
-					if (T& targetParentNode = Base::get(targetParent); targetParentNode.left == target)
-						targetParentNode.left = replacement;
-					else
-						targetParentNode.right = replacement;
-				}
-
-				Base::deallocate(target);
-				return true;
-			}
-
-			const T& backParentNode = Base::get(backParent);
-
-			INDEX backGrandparent = Base::invalid_index;
-			INDEX walk = Base::root;
-			while (walk != backParent) {
-				backGrandparent = walk;
-				const T& walk_node = Base::get(walk);
-				walk = get_bit(key, walk_node.data.bit_index) ? walk_node.right : walk_node.left;
-			}
-
-			T& mutableTarget = Base::get(target);
-			mutableTarget.data.key = backParentNode.data.key;
-
-			INDEX backParentReplacement = (backParentNode.left == target) ? backParentNode.right : backParentNode.left;
-
-			if (backGrandparent == Base::invalid_index)
-				Base::root = backParentReplacement;
-			else {
-				T& backGrandparentNode = Base::get(backGrandparent);
-				if (backGrandparentNode.left == backParent)
-					backGrandparentNode.left = backParentReplacement;
-				else
-					backGrandparentNode.right = backParentReplacement;
-			}
-
-			Base::deallocate(backParent);
 			return true;
 		}
 

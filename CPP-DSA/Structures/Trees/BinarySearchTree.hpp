@@ -3,6 +3,8 @@
 #include "BinaryTree.hpp"
 #include "../General/KeyValuePair.hpp"
 
+#include <utility>
+
 namespace DSA {
 
 	namespace concepts {
@@ -24,10 +26,35 @@ namespace DSA {
 		using typename Base::ALLOCATOR;
 		using typename Base::INDEX;
 		using typename Base::T;
-		using KEY = T::KEY;
-		using VALUE = T::VALUE;
+		using KEY = typename KEY_VALUE_PAIR::KEY;
+		using VALUE = typename KEY_VALUE_PAIR::VALUE;
 
 		constexpr static INDEX invalid_index = Base::invalid_index;
+
+	protected:
+
+		[[nodiscard]] constexpr INDEX find_parent_of(const INDEX currentIndex, const INDEX targetIndex) const noexcept {
+			if (currentIndex == invalid_index)
+				return invalid_index;
+
+			const T& node = Base::get(currentIndex);
+			if (node.left == targetIndex || node.right == targetIndex)
+				return currentIndex;
+
+			const INDEX leftParent = find_parent_of(node.left, targetIndex);
+			return leftParent != invalid_index ? leftParent : find_parent_of(node.right, targetIndex);
+		}
+
+		constexpr void replace_child(const INDEX parentIndex, const INDEX oldIndex, const INDEX newIndex) noexcept {
+			if (parentIndex == invalid_index)
+				Base::set_root(newIndex);
+			else if (T& parent = Base::get(parentIndex); parent.left == oldIndex)
+				parent.left = newIndex;
+			else
+				parent.right = newIndex;
+		}
+
+	public:
 
 #pragma region Constructors & Destructors
 		
@@ -39,25 +66,27 @@ namespace DSA {
 
 #pragma region Add & Remove
 
-		[[nodiscard]] constexpr INDEX add(const T& keyValuePair)
-			noexcept (std::is_nothrow_copy_constructible_v<T>)
+		/// @brief Adds a key-value pair.
+		/// @details Use @ref add_root when there is no root.
+		/// @see add_root(const T&)
+		[[nodiscard]] constexpr INDEX add(const KEY_VALUE_PAIR& keyValuePair)
+			noexcept (std::is_nothrow_copy_constructible_v<KEY_VALUE_PAIR>)
 		{
-			const INDEX root = Base::get_root();
-			if (root == invalid_index) {
-				root = Base::allocate(keyValuePair);
-				return root;
-			}
-
-			return add(keyValuePair, root);
+			return add(keyValuePair, Base::get_root());
 		}
 
-		[[nodiscard]] constexpr INDEX add(const T& keyValuePair, const INDEX rootIndex)
-			noexcept (std::is_nothrow_copy_constructible_v<T>)
+		/// @brief Adds a key-value pair using @p rootIndex as the root to start at.
+		/// @details Use @ref add_root when there is no root.
+		/// @see add_root(const T&)
+		[[nodiscard]] constexpr INDEX add(const KEY_VALUE_PAIR& keyValuePair, const INDEX rootIndex)
+			noexcept (std::is_nothrow_copy_constructible_v<KEY_VALUE_PAIR>)
 		{
-			INDEX parentIndex = find_parent_for(keyValuePair.key, rootIndex);
-			INDEX newIndex = allocate(keyValuePair);
-			T& parent = Base::get(parentIndex);
-			if (keyValuePair.key < parent.key_value_pair.key)
+			assert(rootIndex != invalid_index, "'rootIndex'=='invalid_index'!");
+			assert(Base::has_root(), "'root'=='invalid_index'!");
+
+			const INDEX parentIndex = find_parent_for(keyValuePair.key, rootIndex);
+			const INDEX newIndex = Base::allocate(keyValuePair);
+			if (T& parent = Base::get(parentIndex); keyValuePair.key < parent.value.key)
 				parent.left = newIndex;
 			else
 				parent.right = newIndex;
@@ -65,24 +94,28 @@ namespace DSA {
 			return newIndex;
 		}
 
-		[[nodiscard]] constexpr INDEX add(T&& keyValuePair)
-			noexcept (std::is_nothrow_move_constructible_v<T>)
+		/// @brief Adds a key-value pair.
+		/// @details Use @ref add_root when there is no root.
+		/// @see add_root(T&&)
+		[[nodiscard]] constexpr INDEX add(KEY_VALUE_PAIR&& keyValuePair)
+			noexcept (std::is_nothrow_move_constructible_v<KEY_VALUE_PAIR>)
 		{
-			const INDEX root = Base::get_root();
-			if (root == invalid_index) {
-				root = Base::allocate(keyValuePair);
-				return root;
-			}
-
-			return add(keyValuePair, root);
+			return add(std::move(keyValuePair), Base::get_root());
 		}
 
-		[[nodiscard]] constexpr INDEX add(T&& keyValuePair, const INDEX rootIndex)
-			noexcept (std::is_nothrow_move_constructible_v<T>)
+		/// @brief Adds a key-value pair using @p rootIndex as the root to start at.
+		/// @details Use @ref add_root when there is no root.
+		/// @see add_root(T&&)
+		[[nodiscard]] constexpr INDEX add(KEY_VALUE_PAIR&& keyValuePair, const INDEX rootIndex)
+			noexcept (std::is_nothrow_move_constructible_v<KEY_VALUE_PAIR>)
 		{
-			INDEX parentIndex = find_parent_for(keyValuePair.key, rootIndex);
-			INDEX newIndex = allocate(keyValuePair);
-			if (T& parent = Base::get(parentIndex); keyValuePair.key < parent.key_value_pair.key)
+			assert(rootIndex != invalid_index, "'rootIndex'=='invalid_index'!");
+			assert(Base::has_root(), "'root'=='invalid_index'!");
+
+			const INDEX parentIndex = find_parent_for(keyValuePair.key, rootIndex);
+			const bool insertLeft = keyValuePair.key < Base::get(parentIndex).value.key;
+			const INDEX newIndex = Base::allocate(std::move(keyValuePair));
+			if (T& parent = Base::get(parentIndex); insertLeft)
 				parent.left = newIndex;
 			else
 				parent.right = newIndex;
@@ -90,45 +123,107 @@ namespace DSA {
 			return newIndex;
 		}
 
+		/// @brief Adds a key-value pair as the root.
+		/// @details Use @ref add if there is a root.
+		/// @see add(const T&)
+		[[nodiscard]] constexpr INDEX add_as_root(const KEY_VALUE_PAIR& keyValuePair)
+			noexcept (std::is_nothrow_copy_constructible_v<KEY_VALUE_PAIR>)
+		{
+			assert(!Base::has_root(), "'root'!='invalid_index'!");
+
+			const INDEX index = Base::allocate(keyValuePair);
+			Base::set_root(index);
+			return index;
+		}
+
+		/// @brief Adds a key-value pair as the root.
+		/// @details Use @ref add if there is a root.
+		/// @see add(T&&)
+		[[nodiscard]] constexpr INDEX add_as_root(KEY_VALUE_PAIR&& keyValuePair)
+			noexcept (std::is_nothrow_move_constructible_v<KEY_VALUE_PAIR>)
+		{
+			assert(!Base::has_root(), "'root'!='invalid_index'!");
+
+			const INDEX index = Base::allocate(std::move(keyValuePair));
+			Base::set_root(index);
+			return index;
+		}
+
+		/// @brief Removes the left node, which is also a leaf, whose parent node is at @p index.
+		/// @see remove(const INDEX)
+		constexpr void remove_leaf_left(const INDEX index) noexcept {
+			assert(index != invalid_index, "'index'=='invalid_index'!");
+			assert(Base::has_root(), "'root'=='invalid_index'!");
+
+			T& node = Base::get(index);
+			Base::deallocate(node.left);
+			node.left = invalid_index;
+		}
+
+		/// @brief Removes the right node, which is also a leaf, whose parent node is at @p index.
+		/// @see remove(const INDEX)
+		constexpr void remove_leaf_right(const INDEX index) noexcept {
+			assert(index != invalid_index, "'index'=='invalid_index'!");
+			assert(Base::has_root(), "'root'=='invalid_index'!");
+
+			T& node = Base::get(index);
+			Base::deallocate(node.right);
+			node.right = invalid_index;
+		}
+
+		/// @brief Removes the root.
+		/// @see remove(const INDEX)
+		constexpr void remove_root() noexcept {
+			assert(Base::has_root(), "'root'=='invalid_index'!");
+			remove(Base::get_root());
+		}
+
+		/// @brief Removes a node at the given index.
+		/// @details Optionally, use @ref remove_root or the key variant of @ref remove.
+		/// @see remove(const KEY&)
+		/// @see remove_root()
 		constexpr void remove(const INDEX index) noexcept {
-			const T& node = Base::get(index);
+			assert(index != invalid_index, "'index'=='invalid_index'!");
+			assert(index < Base::get_allocated_top(), "'index' is not allocated!");
 
-			INDEX parentIndex = invalid_index;
-			INDEX leftIndex = node.left;
-			INDEX rightIndex = node.right;
+			const INDEX parentIndex = find_parent_of(Base::get_root(), index);
+			if (parentIndex == invalid_index && Base::get_root() != index) {
+				assert(false, "Index is not present in the search tree");
+				return;
+			}
+			const T& node = Base::get(index);
+			const INDEX leftIndex = node.left;
+			const INDEX rightIndex = node.right;
 
 			if (leftIndex == invalid_index || rightIndex == invalid_index) {
-				INDEX replacementIndex = leftIndex != invalid_index ? leftIndex : rightIndex;
-				if (parentIndex == invalid_index)
-					Base::set_root(replacementIndex);
-				else if (Base::get(parentIndex).left == index)
-					Base::get(parentIndex).left = replacementIndex;
-				else
-					Base::get(parentIndex).right = replacementIndex;
+				replace_child(parentIndex, index, leftIndex != invalid_index ? leftIndex : rightIndex);
+				Base::deallocate(index);
+				return;
 			}
 
-			parentIndex = index;
-
-			leftIndex = Base::get(rightIndex).left;
-			while (leftIndex != invalid_index) {
-				parentIndex = rightIndex;
-				rightIndex = leftIndex;
-				leftIndex = Base::get(rightIndex).left;
+			INDEX successorParent = index;
+			INDEX successor = rightIndex;
+			while (Base::get(successor).left != invalid_index) {
+				successorParent = successor;
+				successor = Base::get(successor).left;
 			}
 
-			Base::get(index) = Base::get(rightIndex);
-
-			INDEX replacementIndex = Base::get(rightIndex).right;
-			if (parentIndex == index)
-				Base::get(parentIndex).right = replacementIndex;
-			else
-				Base::get(parentIndex).left = replacementIndex;
-
-			deallocate(rightIndex);
+			const INDEX successorRight = Base::get(successor).right;
+			if (successorParent != index) {
+				Base::get(successorParent).left = successorRight;
+				Base::get(successor).right = rightIndex;
+			}
+			Base::get(successor).left = leftIndex;
+			replace_child(parentIndex, index, successor);
+			Base::deallocate(index);
 		}
 
+		/// @brief Removes a node given its key.
+		/// @details Optionally, use @ref remove_root or the index variant of @ref remove.
+		/// @see remove(const INDEX)
+		/// @see remove_root()
 		constexpr void remove(const KEY& key) noexcept {
-			INDEX index = find(key);
+			const INDEX index = find(key);
 			if (index == invalid_index)
 				return;
 
@@ -144,16 +239,16 @@ namespace DSA {
 		}
 
 		[[nodiscard]] constexpr INDEX ceiling(const KEY& key, INDEX rootIndex) const noexcept {
-			INDEX candidate = rootIndex;
+			INDEX candidate = invalid_index;
 			while (rootIndex != invalid_index) {
 				if (const T& node = Base::get(rootIndex); key == node.value.key)
 					return rootIndex;
-				else if (key > node.value.key) {
+				else if (key < node.value.key) {
 					candidate = rootIndex;
-					rootIndex = node.right;
+					rootIndex = node.left;
 				}
 				else
-					rootIndex = node.left;
+					rootIndex = node.right;
 			}
 
 			return candidate;
@@ -183,7 +278,7 @@ namespace DSA {
 			while (rootIndex != invalid_index) {
 				const T& node = Base::get(rootIndex);
 				parentIndex = rootIndex;
-				if (key <= node.value.key)
+				if (key < node.value.key)
 					rootIndex = node.left;
 				else
 					rootIndex = node.right;
@@ -197,48 +292,48 @@ namespace DSA {
 		}
 
 		[[nodiscard]] constexpr INDEX floor(const KEY& key, INDEX rootIndex) const noexcept {
-			INDEX candidateIndex = rootIndex;
+			INDEX candidateIndex = invalid_index;
 			while (rootIndex != invalid_index) {
 				if (const T& node = Base::get(rootIndex); key == node.value.key)
 					return rootIndex;
-				else if (key < node.value.key) {
+				else if (key > node.value.key) {
 					candidateIndex = rootIndex;
-					rootIndex = node.left;
+					rootIndex = node.right;
 				}
 				else
-					rootIndex = node.right;
+					rootIndex = node.left;
 			}
 
 			return candidateIndex;
 		}
 
-		[[nodiscard]] constexpr INDEX insert(const T& keyValuePair)
-			noexcept (std::is_nothrow_copy_constructible_v<T>)
+		[[nodiscard]] constexpr INDEX insert(const KEY_VALUE_PAIR& keyValuePair)
+			noexcept (std::is_nothrow_copy_constructible_v<KEY_VALUE_PAIR>)
 		{
 			return add(keyValuePair);
 		}
 
-		[[nodiscard]] constexpr INDEX insert(const T& keyValuePair, const INDEX rootIndex)
-			noexcept (std::is_nothrow_copy_constructible_v<T>)
+		[[nodiscard]] constexpr INDEX insert(const KEY_VALUE_PAIR& keyValuePair, const INDEX rootIndex)
+			noexcept (std::is_nothrow_copy_constructible_v<KEY_VALUE_PAIR>)
 		{
 			return add(keyValuePair, rootIndex);
 		}
 
-		[[nodiscard]] constexpr INDEX insert(T&& keyValuePair)
-			noexcept (std::is_nothrow_move_constructible_v<T>)
+		[[nodiscard]] constexpr INDEX insert(KEY_VALUE_PAIR&& keyValuePair)
+			noexcept (std::is_nothrow_move_constructible_v<KEY_VALUE_PAIR>)
 		{
-			return add(keyValuePair);
+			return add(std::move(keyValuePair));
 		}
 
-		[[nodiscard]] constexpr INDEX insert(T&& keyValuePair, const INDEX rootIndex)
-			noexcept (std::is_nothrow_move_constructible_v<T>)
+		[[nodiscard]] constexpr INDEX insert(KEY_VALUE_PAIR&& keyValuePair, const INDEX rootIndex)
+			noexcept (std::is_nothrow_move_constructible_v<KEY_VALUE_PAIR>)
 		{
 			return add(keyValuePair, rootIndex);
 		}
 
-		[[nodiscard]] constexpr INDEX upsert(const T& keyValuePair)
-			noexcept(std::is_nothrow_copy_assignable_v<T>
-				&& std::is_nothrow_copy_constructible_v<T>)
+		[[nodiscard]] constexpr INDEX upsert(const KEY_VALUE_PAIR& keyValuePair)
+			noexcept(std::is_nothrow_copy_assignable_v<VALUE>
+				&& std::is_nothrow_copy_constructible_v<KEY_VALUE_PAIR>)
 		{
 			INDEX index = Base::get_root();
 			if (index == invalid_index) {
@@ -260,7 +355,7 @@ namespace DSA {
 						index = leftIndex;
 					else {
 						INDEX newIndex = Base::allocate(keyValuePair);
-						node.left = newIndex;
+						Base::get(index).left = newIndex;
 						return newIndex;
 					}
 				}
@@ -270,20 +365,20 @@ namespace DSA {
 						index = rightIndex;
 					else {
 						INDEX newIndex = Base::allocate(keyValuePair);
-						node.right = newIndex;
+						Base::get(index).right = newIndex;
 						return newIndex;
 					}
 				}
 			}
 		}
 
-		[[nodiscard]] constexpr INDEX upsert(T&& keyValuePair)
-			noexcept(std::is_nothrow_move_assignable_v<T>
-				&& std::is_nothrow_move_constructible_v<T>)
+		[[nodiscard]] constexpr INDEX upsert(KEY_VALUE_PAIR&& keyValuePair)
+			noexcept(std::is_nothrow_move_assignable_v<VALUE>
+				&& std::is_nothrow_move_constructible_v<KEY_VALUE_PAIR>)
 		{
 			INDEX index = Base::get_root();
 			if (index == invalid_index) {
-				const INDEX newRoot = Base::allocate(keyValuePair);
+				const INDEX newRoot = Base::allocate(std::move(keyValuePair));
 				Base::set_root(newRoot);
 				return newRoot;
 			}
@@ -292,7 +387,7 @@ namespace DSA {
 				T& node = Base::get(index);
 				KEY& currentKey = node.value.key;
 				if (currentKey == keyValuePair.key) {
-					node.value.value = keyValuePair.value;
+					node.value.value = std::move(keyValuePair.value);
 					return index;
 				}
 				if (currentKey > keyValuePair.key) {
@@ -300,8 +395,8 @@ namespace DSA {
 					if (leftIndex != invalid_index)
 						index = leftIndex;
 					else {
-						INDEX newIndex = Base::allocate(keyValuePair);
-						node.left = newIndex;
+						INDEX newIndex = Base::allocate(std::move(keyValuePair));
+						Base::get(index).left = newIndex;
 						return newIndex;
 					}
 				}
@@ -310,8 +405,8 @@ namespace DSA {
 					if (rightIndex != invalid_index)
 						index = rightIndex;
 					else {
-						INDEX newIndex = Base::allocate(keyValuePair);
-						node.right = newIndex;
+						INDEX newIndex = Base::allocate(std::move(keyValuePair));
+						Base::get(index).right = newIndex;
 						return newIndex;
 					}
 				}
