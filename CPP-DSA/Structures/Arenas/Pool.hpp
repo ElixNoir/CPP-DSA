@@ -111,7 +111,7 @@ namespace DSA {
 
 		Pool() noexcept = default;
 
-		Pool(const INDEX initialCapacity)
+		explicit Pool(const INDEX initialCapacity)
 			noexcept (concepts::NothrowResizableStorage<Base>)
 		: Base(initialCapacity), free_stack(initialCapacity) {}
 

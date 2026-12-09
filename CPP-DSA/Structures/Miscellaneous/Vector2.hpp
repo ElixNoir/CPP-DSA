@@ -24,6 +24,28 @@ namespace DSA {
 
 		T x, y;
 
+#pragma region Constructors
+
+		[[nodiscard]] constexpr static Self from_scalar(const T scalar) noexcept {
+			return Self { .x = scalar, .y = scalar };
+		}
+
+		[[nodiscard]] constexpr static Self maximum() noexcept {
+			constexpr T maximum = std::numeric_limits<T>::max();
+			return Self { .x = std::numeric_limits<T>::max(), .y = std::numeric_limits<T>::max() };
+		}
+
+		[[nodiscard]] constexpr static Self minimum() noexcept {
+			constexpr T minimum = std::numeric_limits<T>::lowest();
+			return Self { .x = minimum, .y = minimum };
+		}
+
+		[[nodiscard]] constexpr static Self zero() noexcept {
+			return Self { .x = 0, .y = 0 };
+		}
+
+#pragma endregion
+
 #pragma region Methods
 
 		[[nodiscard]] constexpr Self absolute() const noexcept {

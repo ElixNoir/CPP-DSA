@@ -1,7 +1,5 @@
-//#include "Vulkan/CpuFramebufferRenderer.hpp"
+#include "Trees/RTree.hpp"
 
 int main () {
-    //Renderer::CpuFramebufferRenderer<> renderer;
-    //renderer.initialize();
     return 0;
 }
