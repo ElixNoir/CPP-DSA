@@ -4,17 +4,21 @@
 
 namespace DSA {
 
-	template <concepts::ContainerPolicy ContainerPolicy, typename T_>
+	template <concepts::ContainerPolicy CONTAINER_POLICY, typename T_>
 		requires std::is_nothrow_destructible_v<T_>
-	class Stack : public Collection<ContainerPolicy, T_> {
+	class Stack : public Collection<CONTAINER_POLICY, T_> {
 	public:
 
-		using Base = Collection<ContainerPolicy, T_>;
+#pragma region Definitions
+
+		using Base = Collection<CONTAINER_POLICY, T_>;
 		using typename Base::ALLOCATOR;
 		using typename Base::INDEX;
 		using typename Base::T;
 
-		using Self = Stack<ContainerPolicy, T>;
+		using Self = Stack<CONTAINER_POLICY, T>;
+
+#pragma endregion
 
 #pragma region Constructors & Destructors
 
@@ -24,7 +28,7 @@ namespace DSA {
 
 #pragma region Methods
 
-#pragma region Add & Remove
+#pragma region Add, Emplace, & Remove
 
 		constexpr void add(const T& value)
 			noexcept (std::is_nothrow_copy_constructible_v<T>)
@@ -56,7 +60,15 @@ namespace DSA {
 				copy_construct_range(address, address + count, begin);
 				Base::size += count;
 			}
-			
+		}
+
+		template <concepts::InputIterator<T> ITERATOR>
+		constexpr void add_many(ITERATOR begin, const ITERATOR end)
+			noexcept (is_move_iterator_v<ITERATOR>
+				? std::is_nothrow_move_constructible_v<T>
+				: std::is_nothrow_copy_constructible_v<T>)
+		{
+			add_many(begin, std::distance(begin, end));
 		}
 
 		template <typename... ARGUMENTS>
@@ -65,6 +77,17 @@ namespace DSA {
 		{
 			construct_at<T>(Base::get_data() + Base::get_size(), std::forward<ARGUMENTS>(arguments)...);
 			++Base::size;
+		}
+
+		template <typename... ARGUMENTS>
+		constexpr void emplace_many(ARGUMENTS&&... arguments, const INDEX count)
+			noexcept (std::is_nothrow_constructible_v<T, ARGUMENTS...>)
+		{
+			T* const data = Base::get_data();
+			const INDEX size = Base::get_size();
+			for (INDEX index = size; index < count + size; ++index)
+				construct_at<T>(data + index, std::forward<ARGUMENTS>(arguments)...);
+			Base::set_size(count + size);
 		}
 
 		constexpr void remove() noexcept {

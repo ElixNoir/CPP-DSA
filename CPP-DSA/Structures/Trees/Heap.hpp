@@ -16,17 +16,21 @@ namespace DSA {
 
 	};
 
-	template <concepts::ContainerPolicy ContainerPolicy, typename T_, HeapType HEAP_TYPE = HeapType::MAXIMUM>
+	template <concepts::ContainerPolicy CONTAINER_POLICY, typename T_, HeapType HEAP_TYPE = HeapType::MAXIMUM>
 		requires std::is_nothrow_destructible_v<T_>
-	class Heap : public Collection<ContainerPolicy, T_> {
+	class Heap : public Collection<CONTAINER_POLICY, T_> {
 	public:
 
-		using Base = Collection<ContainerPolicy, T_>;
+#pragma region Definitions
+
+		using Base = Collection<CONTAINER_POLICY, T_>;
 		using typename Base::ALLOCATOR;
 		using typename Base::INDEX;
 		using typename Base::T;
 
 		constexpr static INDEX invalid_index = Base::invalid_index;
+
+#pragma endregion
 
 	protected:
 

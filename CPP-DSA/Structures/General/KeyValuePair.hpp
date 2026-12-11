@@ -1,4 +1,5 @@
 #pragma once
+#include "hash.hpp"
 
 namespace DSA {
 
@@ -20,26 +21,58 @@ namespace DSA {
 	template <typename KEY_, typename VALUE_>
 	struct KeyValuePair {
 
+#pragma region Definitions
+
 		using KEY = KEY_;
 		using VALUE = VALUE_;
+
+#pragma endregion
+
+#pragma region Properties
 
 		KEY key;
 		[[no_unique_address]] VALUE value;
 
-		constexpr KeyValuePair(KEY newKey) : key(newKey) {}
+#pragma endregion
+
+		explicit constexpr KeyValuePair(KEY newKey) : key(newKey) {}
 		constexpr KeyValuePair(KEY newKey, VALUE newValue) : key(newKey), value(newValue) {}
+
+#pragma region Methods
+
+		[[nodiscard]] constexpr auto hash() const noexcept {
+			return Algorithms::hash(key);
+		}
+
+#pragma endregion
 
 	};
 
 	template <typename KEY_>
 	struct KeyValuePair<KEY_, void> {
 
+#pragma region Definitions
+
 		using KEY = KEY_;
 		using VALUE = void;
 
+#pragma endregion
+
+#pragma region Properties
+
 		KEY key;
 
-		constexpr KeyValuePair(KEY newKey) : key(newKey) {}
+#pragma endregion
+
+		explicit constexpr KeyValuePair(KEY newKey) : key(newKey) {}
+
+#pragma region Methods
+
+		[[nodiscard]] constexpr auto hash() const noexcept {
+			return Algorithms::hash(key);
+		}
+
+#pragma endregion
 
 	};
 

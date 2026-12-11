@@ -4,20 +4,24 @@
 #include "Lists/Stack.hpp"
 #include "Trees/AbstractSyntaxTree.hpp"
 
-namespace DSA {
+namespace DSA { // TODO
 
     class PrattParser {
+    public:
+
+        using ContainerPolicy = ContainerPolicy<HeapStoragePolicy<>>;
+
     protected:
 
         using INDEX = uint32_t;
-        using Symbols = Stack<ContainerPolicy<HeapStoragePolicy<INDEX>>, SymbolInfo>;
+        using Symbols = Stack<ContainerPolicy, AbstractSyntaxTree<ContainerPolicy>::SymbolInfo>;
 
 #pragma region Properties
 
         Lexer lexer_;
-        StringInterner& interner_;
-        AstArena& arena_;
-        Symbols& symbols_;
+        StringInterner& interner_; // TODO
+        AbstractSyntaxTree<ContainerPolicy>& arena_;
+        Symbols& symbols_; // TODO
         Lexer::Token current_;
 
 #pragma endregion
@@ -132,7 +136,7 @@ namespace DSA {
 
 #pragma region Constructors
         
-        PrattParser(const std::string_view source, StringInterner& interner, AstArena& arena, Symbols& symbols)
+        PrattParser(const std::string_view source, StringInterner& interner, AbstractSyntaxTree& arena, Symbols& symbols)
         : lexer_(source), interner_(interner), arena_(arena), symbols_(symbols) {
             current_ = lexer_.next();
         }

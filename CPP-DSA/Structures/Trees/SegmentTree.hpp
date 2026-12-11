@@ -9,12 +9,16 @@
 
 namespace DSA {
 
-	template <concepts::ContainerPolicy ContainerPolicy, typename T, typename MERGE = std::plus<T>>
-	class SegmentTree : public Collection<ContainerPolicy, T> {
+	template <concepts::ContainerPolicy CONTAINER_POLICY, typename T, typename MERGE = std::plus<T>>
+	class SegmentTree : public Collection<CONTAINER_POLICY, T> {
 	public:
 
-		using Base = Collection<ContainerPolicy, T>;
+#pragma region Definitions
+
+		using Base = Collection<CONTAINER_POLICY, T>;
 		using typename Base::INDEX;
+
+#pragma endregion
 
 	private:
 

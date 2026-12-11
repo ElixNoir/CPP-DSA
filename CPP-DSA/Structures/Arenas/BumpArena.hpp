@@ -4,11 +4,11 @@
 
 namespace DSA {
 
-	template <concepts::ContainerPolicy ContainerPolicy, bool ALIGN = true>
-	class BumpArena : public Collection<ContainerPolicy, std::byte> {
+	template <concepts::ContainerPolicy CONTAINER_POLICY, bool ALIGN = true>
+	class BumpArena : public Collection<CONTAINER_POLICY, std::byte> {
 	public:
 
-		using Base = Collection<ContainerPolicy, std::byte>;
+		using Base = Collection<CONTAINER_POLICY, std::byte>;
 		using typename Base::INDEX;
 		using typename Base::T;
 
@@ -28,7 +28,7 @@ namespace DSA {
 		}
 
 		template <typename U, typename... ARGS>
-		[[nodiscard]] INDEX allocate(ARGS&&... args)
+		[[nodiscard]] constexpr INDEX allocate(ARGS&&... args)
 			noexcept (std::is_nothrow_copy_constructible_v<U>)
 		{
 			const INDEX index = allocate_raw(sizeof(U), alignof(U));
@@ -44,14 +44,14 @@ namespace DSA {
 		}
 
 		template <typename U>
-		[[nodiscard]] INDEX allocate(const U& value)
+		[[nodiscard]] constexpr INDEX allocate(const U& value)
 			noexcept (std::is_nothrow_copy_constructible_v<U>)
 		{
 			return allocate(value);
 		}
 
 		template <typename U>
-		[[nodiscard]] INDEX allocate(U&& value)
+		[[nodiscard]] constexpr INDEX allocate(U&& value)
 			noexcept (std::is_nothrow_move_constructible_v<U>)
 		{
 			return allocate<std::remove_reference_t<U>>(std::forward<U>(value));

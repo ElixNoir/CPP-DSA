@@ -13,12 +13,12 @@ struct f32x4 {
 
 	f32x4() noexcept = default;
 
-	[[nodiscard]] constexpr f32x4(const float value) noexcept : data(_mm_set_ps1(value)) {}
+	[[nodiscard]] constexpr explicit f32x4(const float value) noexcept : data(_mm_set_ps1(value)) {}
 
 	[[nodiscard]] constexpr f32x4(const float e0, const float e1, const float e2, const float e3)
 		noexcept : data(_mm_setr_ps(e0, e1, e2, e3)) {}
 
-	[[nodiscard]] constexpr f32x4(T value) noexcept : data(value) {}
+	[[nodiscard]] constexpr explicit f32x4(T value) noexcept : data(value) {}
 
 #pragma endregion
 

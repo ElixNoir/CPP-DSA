@@ -40,7 +40,7 @@ namespace DSA {
 	};
 
 	template <typename T_, std::unsigned_integral NODE_REFERENCE_TYPE = uint32_t>
-	struct LinkedValueNode : public LinkedNode<NODE_REFERENCE_TYPE> {
+	struct LinkedValueNode : LinkedNode<NODE_REFERENCE_TYPE> {
 
 		using T = T_;
 
@@ -59,11 +59,13 @@ namespace DSA {
 
 	};
 
-	template <concepts::ContainerPolicy ContainerPolicy, concepts::LinkedNode LINKED_NODE = LinkedNode<typename ContainerPolicy::INDEX>>
-	class LinkedList : public Collection<ContainerPolicy, LINKED_NODE, LinkedListDerivation> {
+	template <concepts::ContainerPolicy CONTAINER_POLICY, concepts::LinkedNode LINKED_NODE = LinkedNode<typename CONTAINER_POLICY::INDEX>>
+	class LinkedList : public Collection<CONTAINER_POLICY, LINKED_NODE, LinkedListDerivation> {
 	public:
 
-		using Base = Collection<ContainerPolicy, LINKED_NODE, LinkedListDerivation>;
+#pragma region Definitions
+
+		using Base = Collection<CONTAINER_POLICY, LINKED_NODE, LinkedListDerivation>;
 		using typename Base::ALLOCATOR;
 		using typename Base::INDEX;
 		using typename Base::T;
@@ -73,6 +75,8 @@ namespace DSA {
 		constexpr static bool is_dynamic = Base::is_dynamic;
 
 		constexpr static INDEX invalid_index = Base::invalid_index;
+
+#pragma endregion
 
 	protected:
 
@@ -245,7 +249,7 @@ namespace DSA {
 
 		~LinkedList() noexcept = default;
 
-		~LinkedList() noexcept
+		constexpr ~LinkedList() noexcept
 			requires (!std::is_trivially_destructible_v<T>)
 		{
 			destroy();

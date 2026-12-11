@@ -8,11 +8,13 @@
 
 namespace DSA {
 
-	template <concepts::ContainerPolicy ContainerPolicy>
-	class FenwickTree : public Collection<ContainerPolicy, uintmax_t> {
+	template <concepts::ContainerPolicy CONTAINER_POLICY>
+	class FenwickTree : public Collection<CONTAINER_POLICY, uintmax_t> {
 	public:
 
-		using Base = Collection<ContainerPolicy, uintmax_t>;
+#pragma region Definitions
+
+		using Base = Collection<CONTAINER_POLICY, uintmax_t>;
 		using typename Base::INDEX;
 		using typename Base::T;
 
@@ -20,6 +22,8 @@ namespace DSA {
 		constexpr static T bit_shift = std::bit_width(bit_count - 1);
 
 		constexpr static bool is_dynamic = Base::is_dynamic;
+
+#pragma endregion
 
 #pragma region Constructors & Destructors
 
@@ -72,7 +76,7 @@ namespace DSA {
 			T sum{};
 
 			const INDEX size = Base::get_size();
-			for (INDEX step = static_cast<INDEX>(std::bit_floor(size)); step > 0; step >>= 1) {
+			for (auto step = static_cast<INDEX>(std::bit_floor(size)); step > 0; step >>= 1) {
 				const INDEX next = index + step;
 				if (next <= size && sum + Base::get(next) < target) {
 					index = next;
@@ -88,7 +92,7 @@ namespace DSA {
 			T sum{};
 
 			const INDEX size = Base::get_size();
-			for (INDEX step = static_cast<INDEX>(std::bit_floor(size)); step > 0; step >>= 1) {
+			for (auto step = static_cast<INDEX>(std::bit_floor(size)); step > 0; step >>= 1) {
 				const INDEX next = index + step;
 				if (next <= size && sum + Base::get(next) <= target) {
 					index = next;

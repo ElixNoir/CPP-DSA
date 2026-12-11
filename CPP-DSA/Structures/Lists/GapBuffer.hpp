@@ -4,17 +4,21 @@
 
 namespace DSA {
 
-	template <concepts::ContainerPolicy ContainerPolicy, typename T_>
+	template <concepts::ContainerPolicy CONTAINER_POLICY, typename T_>
 		requires std::is_nothrow_destructible_v<T_>
-	class GapBuffer : public ContainerPolicy::template STRUCTURE<T_> {
+	class GapBuffer : public CONTAINER_POLICY::template STRUCTURE<T_> {
 	public:
 
-		using Base = ContainerPolicy::template STRUCTURE<T_>;
+#pragma region Definitions
+
+		using Base = CONTAINER_POLICY::template STRUCTURE<T_>;
 		using typename Base::ALLOCATOR;
 		using typename Base::INDEX;
 		using typename Base::T;
 
 		constexpr static bool is_dynamic = Base::is_dynamic;
+
+#pragma endregion
 
 	protected:
 
@@ -117,7 +121,7 @@ namespace DSA {
 
 		~GapBuffer() noexcept = default;
 
-		~GapBuffer() noexcept
+		constexpr ~GapBuffer() noexcept
 			requires (!std::is_trivially_destructible_v<T>)
 		{
 			destroy();

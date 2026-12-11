@@ -5,14 +5,24 @@
 
 namespace DSA {
 
-	template <concepts::ContainerPolicy ContainerPolicy, typename DEQUE_CONTAINER_POLICY, typename T_>
+	template <concepts::ContainerPolicy CONTAINER_POLICY, typename DEQUE_CONTAINER_POLICY, typename T_>
 		requires std::is_nothrow_destructible_v<T_>
-	class BitmappedPriorityDeque : public TrackedContainer<ContainerPolicy, Deque<DEQUE_CONTAINER_POLICY, T_>> {
+	class BitmappedPriorityDeque : public TrackedContainer<CONTAINER_POLICY, Deque<DEQUE_CONTAINER_POLICY, T_>> {
 	public:
 
-		using Base = TrackedContainer<ContainerPolicy, Deque<DEQUE_CONTAINER_POLICY, T_>>;
+#pragma region Definitions
+
+		using Base = TrackedContainer<CONTAINER_POLICY, Deque<DEQUE_CONTAINER_POLICY, T_>>;
 		using typename Base::INDEX;
 		using typename Base::T;
+
+#pragma endregion
+
+#pragma region Constructors & Destructors
+
+		using Base::Base;
+
+#pragma endregion
 
 #pragma region Methods
 

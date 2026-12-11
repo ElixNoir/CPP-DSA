@@ -9,24 +9,45 @@
 
 #include <initializer_list>
 
-namespace DSA { //! TODO
+namespace DSA { // TODO
 
-	template <concepts::ContainerPolicy ContainerPolicy, concepts::KeyValuePair KEY_VALUE_PAIR>
-	class StaticPerfectHashArray : public ContainerPolicy::template STRUCTURE<KEY_VALUE_PAIR> {
+	template <concepts::ContainerPolicy CONTAINER_POLICY, concepts::KeyValuePair KEY_VALUE_PAIR>
+	class StaticPerfectHashArray : public CONTAINER_POLICY::template STRUCTURE<KEY_VALUE_PAIR> {
 	public:
 
-		using Base = ContainerPolicy::template STRUCTURE<KEY_VALUE_PAIR>;
+#pragma region Definitions
+
+		using Base = CONTAINER_POLICY::template STRUCTURE<KEY_VALUE_PAIR>;
 		using typename Base::INDEX;
 		using typename Base::T;
 
 		using KEY = T::KEY;
 		using VALUE = T::VALUE;
 
+		constexpr static bool is_dynamic = Base::is_dynamic;
+
+#pragma endregion
+
 	protected:
 
 #pragma region Properties
 
 		size_t seed = FNV1aOffset;
+
+#pragma endregion
+
+#pragma region Methods
+
+		/*
+		template <ResizeOperation RESIZE_OPERATION>
+			requires (RESIZE_OPERATION != ResizeOperation::UNKNOWN)
+		constexpr void helper_resize(const INDEX newCapacity)
+			noexcept(concepts::NothrowResizableStorage<Base>)
+			requires is_dynamic
+		{
+
+		}
+		*/
 
 #pragma endregion
 
@@ -52,7 +73,7 @@ namespace DSA { //! TODO
 
 #pragma endregion
 
-#pragma region Contains, Find, & Insert Many
+#pragma region Contains, Find, Hash Of, Overwrite, & Rehash
 
 		[[nodiscard]] constexpr bool contains(KEY& key) const noexcept {
 			return key == Base::get(hash_of(key)).key;
@@ -88,7 +109,7 @@ namespace DSA { //! TODO
 		{
 			const INDEX capacity = Base::get_capacity();
 
-			Bitset<ContainerPolicy> visited(
+			Bitset<CONTAINER_POLICY> visited(
 				(capacity + Bitmask<>::bit_count - 1)
 				>> Bitmask<>::bit_shift
 			);
@@ -98,10 +119,9 @@ namespace DSA { //! TODO
 			while (true) {
 				bool collision = false;
 
-				ITERATOR current = begin;
-
-				for (INDEX i = 0; i < count; ++i, ++current) {
-					const T& entry = *current;
+				ITERATOR cursor = begin;
+				for (INDEX i = 0; i < count; ++i, ++cursor) {
+					const T& entry = *cursor;
 					const size_t index = hash_of(entry.key);
 
 					Bitmask<>& bitmask = visited.bitmask_at(index);
@@ -121,10 +141,43 @@ namespace DSA { //! TODO
 				visited.zero();
 			}
 
-			for (INDEX i = 0; i < count; ++i, ++begin) {
-				const T& entry = *begin;
-				Base::get(hash_of(entry.key)) = entry;
+			for (INDEX i = 0; i < count; ++i, ++begin)
+				Base::get(hash_of(begin->key)) = *begin;
+		}
+
+		template <concepts::InputIterator<T> ITERATOR>
+		constexpr void rehash(ITERATOR begin, const INDEX count)
+			noexcept(concepts::NothrowResizableStorage<Base>)
+		{
+			const INDEX capacity = Base::get_capacity();
+			Bitset<CONTAINER_POLICY> visited((capacity + Bitmask<>::bit_count - 1) >> Bitmask<>::bit_shift);
+			visited.zero();
+
+			while (true) {
+				bool collision = false;
+
+				ITERATOR cursor = begin;
+				for (INDEX i = 0; i < count; ++i, ++cursor) {
+					const INDEX index = hash_of(cursor->key);
+					Bitmask<>& bitmask = visited.bitmask_at(index);
+
+					if (bitmask.get(index)) {
+						collision = true;
+						break;
+					}
+
+					bitmask.set(index);
+				}
+
+				if (!collision)
+					break;
+
+				++seed;
+				visited.zero();
 			}
+
+			for (INDEX i = 0; i < count; ++i, ++begin)
+				Base::get(hash_of(begin->key)) = *begin;
 		}
 
 #pragma endregion
@@ -134,41 +187,52 @@ namespace DSA { //! TODO
 		/*
 		constexpr void double_capacity()
 			noexcept (concepts::NothrowResizableStorage<Base>)
-			requires concepts::DynamicStorage<Base>
+			requires is_dynamic
 		{
-			const INDEX capacity = Base::get_capacity();
-			grow(capacity << 1);
+			grow(Base::get_capacity() << 1);
 		}
 
-		constexpr void expand(float ratio = 1.5)
+		constexpr void expand(const float ratio = 1.5)
 			noexcept (concepts::NothrowResizableStorage<Base>)
-			requires concepts::DynamicStorage<Base>
+			requires is_dynamic
 		{
-			const INDEX capacity = Base::get_capacity();
-			grow(Math::ceiling(capacity * ratio));
+			grow(Math::ceiling(Base::get_capacity() * ratio));
 		}
 
-		constexpr void empty()
-			noexcept (concepts::NothrowResizableStorage<Base>)
-		{
-			key_states.zero();
-			Base::set_size(0);
+		constexpr void empty() noexcept {
+			Base::zero();
 		}
 
-		constexpr void grow(INDEX newCapacity)
+		constexpr void grow(const INDEX newCapacity)
 			noexcept (concepts::NothrowResizableStorage<Base>)
-			requires concepts::DynamicStorage<Base>
+			requires is_dynamic
 		{
-			helper_resize(newCapacity);
+			helper_resize<ResizeOperation::GROW>(newCapacity);
 		}
 
-		constexpr void reserve(INDEX newCapacity)
+		constexpr void reserve(const INDEX newCapacity)
 			noexcept (concepts::NothrowResizableStorage<Base>)
-			requires concepts::DynamicStorage<Base>
+			requires is_dynamic
 		{
-			const INDEX capacity = Base::get_capacity();
-			if (newCapacity >= capacity)
+			if (newCapacity >= Base::get_capacity())
 				grow(newCapacity);
+		}
+
+		constexpr void resize(const INDEX newCapacity)
+			noexcept (concepts::NothrowResizableStorage<Base>)
+			requires is_dynamic
+		{
+			if (newCapacity >= Base::get_capacity())
+				grow(newCapacity);
+			else
+				shrink(newCapacity);
+		}
+
+		constexpr void shrink(const INDEX newCapacity)
+			noexcept (concepts::NothrowResizableStorage<Base>)
+			requires is_dynamic
+		{
+			helper_resize<ResizeOperation::SHRINK>(newCapacity);
 		}
 		*/
 

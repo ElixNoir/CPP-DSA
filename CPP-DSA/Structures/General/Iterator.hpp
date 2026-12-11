@@ -11,6 +11,9 @@ namespace DSA {
 		&& (std::convertible_to<std::iter_reference_t<ITERATOR>, T>
 			|| std::same_as<std::iter_value_t<ITERATOR>, std::remove_cv_t<T>>);
 
+		template<typename ITERATOR, typename T>
+		concept OutputIterator = std::output_iterator<ITERATOR, T>;
+
 	}
 
 	template <typename T>

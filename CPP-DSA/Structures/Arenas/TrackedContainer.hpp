@@ -5,12 +5,14 @@
 
 namespace DSA {
 
-	template <concepts::ContainerPolicy ContainerPolicy, typename T_>
+	template <concepts::ContainerPolicy CONTAINER_POLICY, typename T_>
 		requires std::is_nothrow_destructible_v<T_>
-	class TrackedContainer : public Collection<ContainerPolicy, T_> {
+	class TrackedContainer : public Collection<CONTAINER_POLICY, T_> {
 	public:
 
-		using Base = Collection<ContainerPolicy, T_>;
+#pragma region Definitions
+
+		using Base = Collection<CONTAINER_POLICY, T_>;
 		using typename Base::ALLOCATOR;
 		using typename Base::INDEX;
 		using typename Base::T;
@@ -20,15 +22,20 @@ namespace DSA {
 		
 		constexpr static bool is_dynamic = Base::is_dynamic;
 
-		using TRACKED = Bitset<
+		template <concepts::AllocatorConfiguration Configuration>
+		using TRACKED_ALLOCATOR_TEMPLATE = CONTAINER_POLICY::template ALLOCATOR_TEMPLATE<Configuration>;
+
+		using TRACKED = Bitset<DSA::ContainerPolicy<
 			std::conditional_t<
-				ContainerPolicy::is_dynamic,
-				HeapStoragePolicy<INDEX, Base::template ALLOCATOR_TEMPLATE>,
-				InlineStoragePolicy<((Base::maximum_capacity + bit_count - 1) >> bit_shift)>
+				CONTAINER_POLICY::is_dynamic,
+				HeapStoragePolicy<INDEX, TRACKED_ALLOCATOR_TEMPLATE>,
+				InlineStoragePolicy<((Base::maximum_capacity + bit_count - 1) >> bit_shift), INDEX>
 			>
-		>;
+		>>;
 
 		TRACKED tracked;
+
+#pragma endregion
 
 	protected:
 
@@ -36,7 +43,7 @@ namespace DSA {
 
 		template <ResizeOperation RESIZE_OPERATION>
 			requires (RESIZE_OPERATION != ResizeOperation::UNKNOWN)
-		constexpr void helper_resize(INDEX newCapacity)
+		constexpr void helper_resize(const INDEX newCapacity)
 			noexcept (concepts::NothrowResizableStorage<Base>)
 			requires is_dynamic
 		{
@@ -112,12 +119,16 @@ namespace DSA {
 
 #pragma region Constructors & Destructors
 
-		TrackedContainer() noexcept = default;
+		TrackedContainer() noexcept : Base(), tracked() {
+			tracked.zero();
+		}
 
 		TrackedContainer(INDEX initialCapacity)
 			noexcept (concepts::NothrowResizableStorage<Base>)
 			requires (is_dynamic)
-		: Base(initialCapacity), tracked((initialCapacity + Bitmask<>::bit_count - 1) >> Bitmask<>::bit_shift) {}
+		: Base(initialCapacity), tracked((initialCapacity + Bitmask<>::bit_count - 1) >> Bitmask<>::bit_shift) {
+			tracked.zero();
+		}
 
 		~TrackedContainer() noexcept = default;
 
@@ -125,11 +136,11 @@ namespace DSA {
 			requires concepts::Container<Base>
 		{
 			destroy();
+			Base::set_size(0);
 		}
 
 		constexpr void destroy() noexcept {
 			if constexpr (!std::is_trivially_destructible_v<T>) {
-				const INDEX capacity = Base::get_capacity();
 				INDEX count = Base::get_size();
 				for (INDEX index : tracked.ones()) {
 					if (count == 0)
@@ -149,6 +160,10 @@ namespace DSA {
 		[[nodiscard]] constexpr INDEX get_bitset_capacity() const noexcept {
 			const INDEX capacity = Base::get_capacity();
 			return (capacity + bit_count - 1) >> bit_shift;
+		}
+
+		[[nodiscard]] constexpr static INDEX get_bitset_capacity(const INDEX explicitCapacity) noexcept {
+			return (explicitCapacity + bit_count - 1) >> bit_shift;
 		}
 
 #pragma endregion
@@ -212,9 +227,8 @@ namespace DSA {
 		}
 
 		constexpr void empty() noexcept {
-			const INDEX capacity = Base::get_capacity();
-			destroy(capacity);
-			tracked.zero_raw(capacity);
+			destroy();
+			tracked.zero();
 			Base::set_size(0);
 		}
 

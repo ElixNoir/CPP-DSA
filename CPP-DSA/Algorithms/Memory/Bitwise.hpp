@@ -10,7 +10,7 @@ namespace DSA {
 		int8_t i;
 		uint8_t u;
 
-		constexpr byte set() noexcept {
+		constexpr static byte set() noexcept {
 			return { .u = 0xFF };
 		}
 
@@ -21,7 +21,7 @@ namespace DSA {
 		int16_t i;
 		uint16_t u;
 
-		constexpr word set() noexcept {
+		constexpr static word set() noexcept {
 			return { .u = 0xFFFF };
 		}
 
@@ -33,7 +33,7 @@ namespace DSA {
 		int32_t i;
 		uint32_t u;
 
-		constexpr dword set() noexcept {
+		constexpr static dword set() noexcept {
 			return { .u = 0xFFFFFFFF };
 		}
 
@@ -45,7 +45,7 @@ namespace DSA {
 		int64_t i;
 		uint64_t u;
 
-		constexpr qword set() noexcept {
+		constexpr static qword set() noexcept {
 			return { .u = 0xFFFFFFFFFFFFFFFF };
 		}
 

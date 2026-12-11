@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <limits>
 
+#include "Debug.hpp"
+
 namespace DSA {
 
 	template <std::unsigned_integral T_ = uintmax_t>
@@ -273,7 +275,8 @@ namespace DSA {
 			return bit_count - count_leading_zeros();
 		}
 
-		[[nodiscard]] constexpr int index_of_leading_one(T bitIndex) const noexcept {
+		[[nodiscard]] constexpr int index_of_leading_one(const T bitIndex) const noexcept {
+			assert(bitIndex >= bit_count, "'bitIndex'>='bit_count'");
 			return bit_count - std::countl_zero(data & (maximum_value >> bitIndex));
 		}
 
@@ -281,7 +284,8 @@ namespace DSA {
 			return bit_count - count_leading_ones();
 		}
 
-		[[nodiscard]] constexpr int index_of_leading_zero(T bitIndex) const noexcept {
+		[[nodiscard]] constexpr int index_of_leading_zero(const T bitIndex) const noexcept {
+			assert(bitIndex >= bit_count, "'bitIndex'>='bit_count'");
 			return bit_count - std::countl_zero(~data & (maximum_value >> bitIndex));
 		}
 
@@ -289,7 +293,8 @@ namespace DSA {
 			return count_trailing_zeros();
 		}
 
-		[[nodiscard]] constexpr int index_of_trailing_one(T bitIndex) const noexcept {
+		[[nodiscard]] constexpr int index_of_trailing_one(const T bitIndex) const noexcept {
+			assert(bitIndex >= bit_count, "'bitIndex'>='bit_count'");
 			return std::countr_zero(data & (maximum_value << bitIndex));
 		}
 
@@ -297,7 +302,8 @@ namespace DSA {
 			return count_trailing_ones();
 		}
 
-		[[nodiscard]] constexpr int index_of_trailing_zero(T bitIndex) const noexcept {
+		[[nodiscard]] constexpr int index_of_trailing_zero(const T bitIndex) const noexcept {
+			assert(bitIndex >= bit_count, "'bitIndex'>='bit_count'");
 			return std::countr_zero(~data & (maximum_value << bitIndex));
 		}
 

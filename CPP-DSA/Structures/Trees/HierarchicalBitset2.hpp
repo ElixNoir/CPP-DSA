@@ -8,6 +8,8 @@ namespace DSA {
 	class HierarchicalBitset2 {
 	public:
 
+#pragma region Definitions
+
 		using INDEX = uint16_t;
 		using T = T_;
 
@@ -15,10 +17,16 @@ namespace DSA {
 		constexpr static INDEX bit_shift = Bitmask<T>::bit_shift;
 		constexpr static INDEX invalid_index = bit_count << bit_shift;
 
+#pragma endregion
+
 	protected:
+
+#pragma region Properties
 
 		Bitmask<T> root{};
 		Bitmask<T> layer1[bit_count]{};
+
+#pragma endregion
 
 	public:
 

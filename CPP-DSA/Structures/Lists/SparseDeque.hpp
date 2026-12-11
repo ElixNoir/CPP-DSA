@@ -4,14 +4,18 @@
 
 namespace DSA {
 
-	template <concepts::ContainerPolicy ContainerPolicy, typename T_>
+	template <concepts::ContainerPolicy CONTAINER_POLICY, typename T_>
 		requires std::is_nothrow_destructible_v<T_>
-	class SparseDeque : public TrackedContainer<ContainerPolicy, T_> {
+	class SparseDeque : public TrackedContainer<CONTAINER_POLICY, T_> {
 	public:
 
-		using Base = TrackedContainer<ContainerPolicy, T_>;
+#pragma region Definitions
+
+		using Base = TrackedContainer<CONTAINER_POLICY, T_>;
 		using typename Base::INDEX;
 		using typename Base::T;
+
+#pragma endregion
 
 	protected:
 
@@ -25,6 +29,11 @@ namespace DSA {
 
 #pragma region Methods
 
+		[[nodiscard]] constexpr INDEX distance(const INDEX from, const INDEX to) const noexcept {
+			const INDEX capacity = Base::get_capacity();
+			return from < to ? to - from : capacity - from + to;
+		}
+
 		[[nodiscard]] constexpr INDEX next_index(const INDEX index) const noexcept {
 			const INDEX capacity = Base::get_capacity();
 			return (static_cast<INDEX>(index) + 1 == capacity)
@@ -37,11 +46,6 @@ namespace DSA {
 			return index == 0
 				? static_cast<INDEX>(capacity - 1)
 				: static_cast<INDEX>(index - 1);
-		}
-
-		[[nodiscard]] constexpr INDEX distance(const INDEX from, const INDEX to) const noexcept {
-			const INDEX capacity = Base::get_capacity();
-			return from < to ? to - from : capacity - from + to;
 		}
 
 		constexpr void normalize_front() noexcept {

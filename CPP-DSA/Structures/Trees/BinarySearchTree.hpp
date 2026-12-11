@@ -21,7 +21,9 @@ namespace DSA {
 		requires std::is_nothrow_destructible_v<KEY_VALUE_PAIR>
 	class BinarySearchTree : public BinaryTree<ContainerPolicy, BinarySearchTreeNode<KEY_VALUE_PAIR, typename ContainerPolicy::INDEX>> {
 	public:
-		
+
+#pragma region Definitions
+
 		using Base = BinaryTree<ContainerPolicy, BinarySearchTreeNode<KEY_VALUE_PAIR, typename ContainerPolicy::INDEX>>;
 		using typename Base::ALLOCATOR;
 		using typename Base::INDEX;
@@ -31,19 +33,11 @@ namespace DSA {
 
 		constexpr static INDEX invalid_index = Base::invalid_index;
 
+#pragma endregion
+
 	protected:
 
-		[[nodiscard]] constexpr INDEX find_parent_of(const INDEX currentIndex, const INDEX targetIndex) const noexcept {
-			if (currentIndex == invalid_index)
-				return invalid_index;
-
-			const T& node = Base::get(currentIndex);
-			if (node.left == targetIndex || node.right == targetIndex)
-				return currentIndex;
-
-			const INDEX leftParent = find_parent_of(node.left, targetIndex);
-			return leftParent != invalid_index ? leftParent : find_parent_of(node.right, targetIndex);
-		}
+#pragma region Methods
 
 		constexpr void replace_child(const INDEX parentIndex, const INDEX oldIndex, const INDEX newIndex) noexcept {
 			if (parentIndex == invalid_index)
@@ -53,6 +47,8 @@ namespace DSA {
 			else
 				parent.right = newIndex;
 		}
+
+#pragma endregion
 
 	public:
 

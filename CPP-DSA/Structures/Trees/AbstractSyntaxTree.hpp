@@ -1,35 +1,11 @@
 #pragma once
 
-#include <cstdint>
-#include <iostream>
-#include <span>
-#include <stdexcept>
+#include "Lists/Stack.hpp"
+
 #include <string>
-#include <string_view>
-#include <unordered_map>
 #include <variant>
-#include <vector>
 
-using NodeId   = uint32_t;
-using SymbolId = uint32_t;
-
-enum class BinaryOp : uint8_t {
-
-    Add, Sub, Mul, Div,
-    Eq, Neq, Lt, Le, Gt, Ge,
-    LogicalAnd, LogicalOr
-
-};
-
-enum class UnaryOp : uint8_t {
-
-    Negate,
-    Plus,
-    LogicalNot
-
-};
-
-// 1. String Interner
+/*
 class StringInterner {
     struct StringHash {
         using is_transparent = void;
@@ -51,301 +27,376 @@ public:
     std::string_view resolve(SymbolId id) const { return names_.at(id); }
     size_t size() const { return names_.size(); }
 };
+*/
 
-// 2. Symbol Metadata for `const` enforcement and constant propagation
-struct SymbolInfo {
-    bool is_const = false;
-    bool is_declared = false;
-    bool has_const_value = false;
-    double const_value = 0.0;
-};
+namespace DSA {
 
-// 3. Compact AST Nodes (Expressions + Statements)
-struct NumberNode   { double value; };
-struct VariableNode { SymbolId sym; };
-struct UnaryNode    { UnaryOp op; NodeId operand; };
-struct BinaryNode   { BinaryOp op; NodeId lhs; NodeId rhs; };
-struct AssignNode   { SymbolId sym; NodeId rhs; bool is_const_decl; };
-struct BlockNode    { uint32_t stmt_start; uint32_t stmt_count; };
+    template <concepts::ContainerPolicy CONTAINER_POLICY>
+    class AbstractSyntaxTree {
+    public:
+        
+#pragma region Definitions
+        
+        using INDEX = CONTAINER_POLICY::INDEX;
 
-using AstNode = std::variant<
-    NumberNode, VariableNode, UnaryNode, BinaryNode, AssignNode, BlockNode
->;
+        using SymbolId = uint32_t;
 
-template<class... Ts> struct overloaded : Ts... { using Ts::operator()...; };
+        enum class BinaryOp : uint8_t {
 
-class AstArena {
-protected:
+            Add, Subtract, Multiply, Divide,
+            Equal, NotEqual, LessThan, LessThanOrEqual, GreaterThan, GreaterThanOrEqual,
+            LogicalAnd, LogicalOr
+
+        };
+
+        enum class UnaryOp : uint8_t {
+
+            Negate,
+            Plus,
+            LogicalNot
+
+        };
+
+        struct SymbolInfo {
+
+            bool is_const = false;
+            bool is_declared = false;
+            bool has_const_value = false;
+            double const_value = 0.0;
+
+        };
+
+        struct NumberNode { double value; };
+        struct VariableNode { SymbolId symbolIndex; };
+        struct UnaryNode { UnaryOp op; INDEX operand; };
+        struct BinaryNode { BinaryOp op; INDEX lhs; INDEX rhs; };
+        struct AssignNode { SymbolId symbolIndex; INDEX rhs; bool is_const_decl; };
+        struct BlockNode { uint32_t stmt_start; uint32_t stmt_count; };
+
+        template<class... Ts> struct overloaded : Ts... { using Ts::operator()...; };
+
+        using Node = std::variant<NumberNode, VariableNode, UnaryNode, BinaryNode, AssignNode, BlockNode>;
+
+#pragma endregion
+
+    protected:
 
 #pragma region Properties
 
-    std::vector<AstNode> nodes_;
-    std::vector<NodeId> stmt_list_; // Contiguous storage for BlockNode children
+        Stack<CONTAINER_POLICY, Node> nodes;
+        Stack<CONTAINER_POLICY, INDEX> stmt_list; // Contiguous storage for BlockNode children
+        Stack<CONTAINER_POLICY, INDEX> stmt_cache;
 
 #pragma endregion
 
 #pragma region Methods
 
-    [[nodiscard]] const double* as_const(const NodeId id) const {
-        if (const auto* num = std::get_if<NumberNode>(&nodes_[id]))
-            return &num->value;
-        return nullptr;
-    }
+        [[nodiscard]] const double* as_const(const INDEX index) const {
+            if (const auto* num = std::get_if<NumberNode>(&nodes[index]))
+                return &num->value;
+            return nullptr;
+        }
 
-    static bool is_truthy(const double v) { return v != 0.0; }
-    static bool is_zero(const double* v) { return v && *v == 0.0; }
-    static bool is_one(const double* v)  { return v && *v == 1.0; }
+        [[nodiscard]] constexpr static bool is_truthy(const double value) noexcept { return value != 0.0; }
+        [[nodiscard]] constexpr static bool is_zero(const double* value) noexcept { return value && *value == 0.0; }
+        [[nodiscard]] constexpr static bool is_one(const double* value) noexcept { return value && *value == 1.0; }
 
-    // Structural equality check (used for identities like x - x -> 0, x == x -> 1)
-    [[nodiscard]] constexpr bool is_same_expr(const NodeId a, const NodeId b) const noexcept {
-        if (a == b)
-            return true;
-        if (nodes_[a].index() != nodes_[b].index())
-            return false;
+        /// @brief Structural equality check (used for identities like x - x -> 0, x == x -> 1)
+        [[nodiscard]] constexpr bool is_same_expression(const INDEX a, const INDEX b) const noexcept {
+            if (a == b)
+                return true;
+            if (nodes[a].index() != nodes[b].index())
+                return false;
 
-        return std::visit(overloaded{
-            [&](const NumberNode& na) { return na.value == std::get<NumberNode>(nodes_[b]).value; },
-            [&](const VariableNode& va) { return va.sym == std::get<VariableNode>(nodes_[b]).sym; },
-            [&](const UnaryNode& ua) {
-                const auto&[op, operand] = std::get<UnaryNode>(nodes_[b]);
-                return ua.op == op && is_same_expr(ua.operand, operand);
-            },
-            [&](const BinaryNode& ba) {
-                const auto&[op, lhs, rhs] = std::get<BinaryNode>(nodes_[b]);
-                return ba.op == op && is_same_expr(ba.lhs, lhs) && is_same_expr(ba.rhs, rhs);
-            },
-            [](const auto&) { return false; } // Assignments/blocks have side effects
-        }, nodes_[a]);
-    }
+            return std::visit(overloaded{
+                [&](const NumberNode& node) { return node.value == std::get<NumberNode>(nodes[b]).value; },
+                [&](const VariableNode& node) { return node.symbolIndex == std::get<VariableNode>(nodes[b]).symbol; },
+                [&](const UnaryNode& node) {
+                    const auto&[op, operand] = std::get<UnaryNode>(nodes[b]);
+                    return node.op == op && is_same_expr(node.operand, operand);
+                },
+                [&](const BinaryNode& node) {
+                    const auto&[op, lhs, rhs] = std::get<BinaryNode>(nodes[b]);
+                    return node.op == op && is_same_expr(node.lhs, lhs) && is_same_expr(node.rhs, rhs);
+                },
+                [](const auto&) { return false; } // Assignments/blocks have side effects
+            }, nodes[a]);
+        }
 
 #pragma endregion
 
-public:
+    public:
+
+#pragma region Constructors
+
+        explicit AbstractSyntaxTree(const INDEX initialCapacity) : nodes(initialCapacity), stmt_list(initialCapacity), stmt_cache(initialCapacity) {}
+
+#pragma endregion
 
 #pragma region Methods
 
-    [[nodiscard]] const AstNode& get(const NodeId id) const noexcept { return nodes_[id]; }
+#pragma region Getters
 
-#pragma region Make
-
-    NodeId make_number(const double val) {
-        nodes_.emplace_back(NumberNode{val});
-        return static_cast<NodeId>(nodes_.size() - 1);
-    }
-
-    NodeId make_var(const SymbolId sym) {
-        nodes_.emplace_back(VariableNode{sym});
-        return static_cast<NodeId>(nodes_.size() - 1);
-    }
-
-    NodeId make_unary(const UnaryOp op, const NodeId operand) {
-        nodes_.emplace_back(UnaryNode{ .op = op, .operand = operand });
-        return static_cast<NodeId>(nodes_.size() - 1);
-    }
-
-    NodeId make_binary(const BinaryOp op, const NodeId lhs, const NodeId rhs) {
-        nodes_.emplace_back(BinaryNode{ .op = op, .lhs = lhs, .rhs = rhs });
-        return static_cast<NodeId>(nodes_.size() - 1);
-    }
-
-    NodeId make_assign(const SymbolId sym, const NodeId rhs, const bool is_const_decl = false) {
-        nodes_.emplace_back(AssignNode{ .sym = sym, .rhs = rhs, .is_const_decl = is_const_decl });
-        return static_cast<NodeId>(nodes_.size() - 1);
-    }
-
-    NodeId make_block(std::span<const NodeId> stmts) {
-        const auto start = static_cast<uint32_t>(stmt_list_.size());
-        stmt_list_.insert(stmt_list_.end(), stmts.begin(), stmts.end());
-        nodes_.emplace_back(BlockNode{ .stmt_start = start, .stmt_count = static_cast<uint32_t>(stmts.size()) });
-        return static_cast<NodeId>(nodes_.size() - 1);
-    }
+        [[nodiscard]] const Node& get(const INDEX index) const noexcept { return nodes[index]; }
 
 #pragma endregion
 
-    // Algebraic, Logical, and `const`-Propagation Simplifier
-    NodeId simplify(NodeId id, std::vector<SymbolInfo>& symbols) {
-        AstNode node = nodes_[id]; // Copy by value to avoid vector reallocation invalidation
+#pragma region Make Nodes
 
-        return std::visit(overloaded{
-            [id](const NumberNode&) -> NodeId { return id; },
+        [[nodiscard]] constexpr INDEX make_number(const double value) noexcept {
+            const INDEX index = nodes.get_size();
+            if constexpr (nodes.is_dynamic)
+                if (!nodes.can_add())
+                    nodes.expand();
+            nodes.emplace(NumberNode{value});
+            return index;
+        }
 
-            // Inline `const` variables whose values are statically known
-            [this, id, &symbols](const VariableNode& var) -> NodeId {
-                if (const auto& info = symbols[var.sym]; info.is_const && info.has_const_value)
-                    return make_number(info.const_value);
-                return id;
-            },
+        [[nodiscard]] constexpr INDEX make_variable(const SymbolId symbolIndex) noexcept {
+            const INDEX index = nodes.get_size();
+            if constexpr (nodes.is_dynamic)
+                if (!nodes.can_add())
+                    nodes.expand();
+            nodes.emplace(VariableNode{symbolIndex});
+            return index;
+        }
 
-            [this, id, &symbols](const UnaryNode& un) -> NodeId {
-                const NodeId op_id = simplify(un.operand, symbols);
-                if (const double* val = as_const(op_id)) {
-                    switch (un.op) {
-                        case UnaryOp::Negate:     return make_number(-(*val));
-                        case UnaryOp::Plus:       return make_number(+(*val));
-                        case UnaryOp::LogicalNot: return make_number(is_truthy(*val) ? 0.0 : 1.0);
+        [[nodiscard]] constexpr INDEX make_unary(const UnaryOp op, const INDEX operand) noexcept {
+            const INDEX index = nodes.get_size();
+            if constexpr (nodes.is_dynamic)
+                if (!nodes.can_add())
+                    nodes.expand();
+            nodes.emplace(UnaryNode{ .op = op, .operand = operand });
+            return index;
+        }
+
+        [[nodiscard]] constexpr INDEX make_binary(const BinaryOp op, const INDEX lhs, const INDEX rhs) noexcept {
+            const INDEX index = nodes.get_size();
+            if constexpr (nodes.is_dynamic)
+                if (!nodes.can_add())
+                    nodes.expand();
+            nodes.emplace(BinaryNode{ .op = op, .lhs = lhs, .rhs = rhs });
+            return index;
+        }
+
+        [[nodiscard]] constexpr INDEX make_assign(const SymbolId symbol, const INDEX rhs, const bool is_const_decl = false) noexcept {
+            const INDEX index = nodes.get_size();
+            if constexpr (nodes.is_dynamic)
+                if (!nodes.can_add())
+                    nodes.expand();
+            nodes.emplace(AssignNode{ .symbolIndex = symbol, .rhs = rhs, .is_const_decl = is_const_decl });
+            return index;
+        }
+
+        [[nodiscard]] constexpr INDEX make_block() {
+            const auto start = static_cast<uint32_t>(stmt_list.get_size());
+            stmt_list.add_many(stmt_list.end(), stmt_cache.begin(), stmt_cache.end());
+            const INDEX index = nodes.get_size();
+            if constexpr (nodes.is_dynamic)
+                if (!nodes.can_add())
+                    nodes.expand();
+            nodes.emplace(BlockNode{ .stmt_start = start, .stmt_count = static_cast<uint32_t>(stmt_cache.get_size()) });
+            return index;
+        }
+
+#pragma endregion
+
+        /// @brief Tree-Walking Evaluator (returns value of the final statement)
+        [[nodiscard]] constexpr double evaluate(const INDEX index, Stack<CONTAINER_POLICY, double>& environment) const noexcept {
+            return std::visit(overloaded{
+                [](const NumberNode& node) -> double { return node.value; },
+                [&environment](const VariableNode& node) -> double { return environment[node.symbolIndex]; },
+                [this, &environment](const UnaryNode& node) -> double {
+                    const double value = evaluate(node.operand, environment);
+                    switch (node.op) {
+                        case UnaryOp::Negate: return -value;
+                        case UnaryOp::Plus: return +value;
+                        case UnaryOp::LogicalNot: return is_truthy(value) ? 0.0 : 1.0;
+                        default:;
                     }
-                }
-                // Double negation / double logical-not cancellation: --x -> x, !!x -> normalized bool
-                if (const auto* inner = std::get_if<UnaryNode>(&nodes_[op_id]))
-                    if (un.op == UnaryOp::Negate && inner->op == UnaryOp::Negate)
-                        return inner->operand;
-                if (un.op == UnaryOp::Plus)
-                    return op_id; // +x -> x
-                return (op_id == un.operand) ? id : make_unary(un.op, op_id);
-            },
+                    return 0.0;
+                },
+                [this, &environment](const BinaryNode& node) -> double {
+                    // Short-circuit logical operators before evaluating RHS
+                    if (node.op == BinaryOp::LogicalAnd)
+                        return is_truthy(evaluate(node.lhs, environment)) && is_truthy(evaluate(node.rhs, environment)) ? 1.0 : 0.0;
+                    if (node.op == BinaryOp::LogicalOr)
+                        return is_truthy(evaluate(node.lhs, environment)) || is_truthy(evaluate(node.rhs, environment)) ? 1.0 : 0.0;
 
-            [this, id, &symbols](const BinaryNode& bin) -> NodeId {
-                const NodeId lhs = simplify(bin.lhs, symbols);
-                const NodeId rhs = simplify(bin.rhs, symbols);
-                const double* l = as_const(lhs);
-                const double* r = as_const(rhs);
-
-                // 1. Full Constant Folding
-                if (l && r) {
-                    switch (bin.op) {
-                        case BinaryOp::Add: return make_number(*l + *r);
-                        case BinaryOp::Sub: return make_number(*l - *r);
-                        case BinaryOp::Mul: return make_number(*l * *r);
+                    const double left = evaluate(node.lhs, environment);
+                    const double right = evaluate(node.rhs, environment);
+                    switch (node.op) { // Arithmetic & logical operators
+                        case BinaryOp::Add: return left + right;
+                        case BinaryOp::Sub: return left - right;
+                        case BinaryOp::Mul: return left * right;
                         case BinaryOp::Div:
-                            if (*r == 0.0) throw std::runtime_error("Division by zero in simplify()");
-                            return make_number(*l / *r);
-                        case BinaryOp::Eq:  return make_number((*l == *r) ? 1.0 : 0.0);
-                        case BinaryOp::Neq: return make_number((*l != *r) ? 1.0 : 0.0);
-                        case BinaryOp::Lt:  return make_number((*l <  *r) ? 1.0 : 0.0);
-                        case BinaryOp::Le:  return make_number((*l <= *r) ? 1.0 : 0.0);
-                        case BinaryOp::Gt:  return make_number((*l >  *r) ? 1.0 : 0.0);
-                        case BinaryOp::Ge:  return make_number((*l >= *r) ? 1.0 : 0.0);
-                        case BinaryOp::LogicalAnd: return make_number((is_truthy(*l) && is_truthy(*r)) ? 1.0 : 0.0);
-                        case BinaryOp::LogicalOr:  return make_number((is_truthy(*l) || is_truthy(*r)) ? 1.0 : 0.0);
+                            if (right == 0.0)
+                                throw std::runtime_error("Division by zero");
+                            return left / right;
+                        case BinaryOp::Eq: return (left == right) ? 1.0 : 0.0;
+                        case BinaryOp::Neq: return (left != right) ? 1.0 : 0.0;
+                        case BinaryOp::Lt: return (left <  right) ? 1.0 : 0.0;
+                        case BinaryOp::Le: return (left <= right) ? 1.0 : 0.0;
+                        case BinaryOp::Gt: return (left >  right) ? 1.0 : 0.0;
+                        case BinaryOp::Ge: return (left >= right) ? 1.0 : 0.0;
+                        default: return 0.0;
                     }
-                }
+                },
+                [this, &environment](const AssignNode& node) -> double {
+                    const double value = evaluate(node.rhs, environment);
+                    environment[node.symbol] = value;
+                    return value;
+                },
+                [this, &environment](const BlockNode& node) -> double {
+                    double last = 0.0;
+                    for (uint32_t i = 0; i < node.stmt_count; ++i)
+                        last = evaluate(stmt_list[node.stmt_start + i], environment);
+                    return last;
+                }}, nodes[index]);
+        }
 
-                // 2. Algebraic Identities
-                switch (bin.op) {
-                    case BinaryOp::Add:
-                        if (is_zero(r)) return lhs; // x + 0 -> x
-                        if (is_zero(l)) return rhs; // 0 + x -> x
-                        break;
-                    case BinaryOp::Sub:
-                        if (is_zero(r)) return lhs;                   // x - 0 -> x
-                        if (is_zero(l)) return make_unary(UnaryOp::Negate, rhs); // 0 - x -> -x
-                        if (is_same_expr(lhs, rhs)) return make_number(0.0);     // x - x -> 0
-                        break;
-                    case BinaryOp::Mul:
-                        if (is_zero(l) || is_zero(r)) return make_number(0.0);   // x * 0 -> 0
-                        if (is_one(r)) return lhs;                               // x * 1 -> x
-                        if (is_one(l)) return rhs;                               // 1 * x -> x
-                        break;
-                    case BinaryOp::Div:
-                        if (is_zero(l)) return make_number(0.0);                 // 0 / x -> 0
-                        if (is_one(r)) return lhs;                               // x / 1 -> x
-                        if (is_same_expr(lhs, rhs)) return make_number(1.0);     // x / x -> 1
-                        break;
+        /// @brief Algebraic, Logical, and 'const'-Propagation Simplifier
+        [[nodiscard]] constexpr INDEX simplify(const INDEX index, Stack<CONTAINER_POLICY, SymbolInfo>& symbols) noexcept {
+            Node n = nodes[index]; // Copy by value to avoid vector reallocation invalidation
 
-                    // 3. Logical Short-Circuit & Reflexive Identities
-                    case BinaryOp::LogicalAnd:
-                        if (l && !is_truthy(*l)) return make_number(0.0); // 0 && x -> 0
-                        if (r && !is_truthy(*r)) return make_number(0.0); // x && 0 -> 0
-                        if (l && is_truthy(*l))  return rhs;              // 1 && x -> x (preserves truthiness)
-                        if (is_same_expr(lhs, rhs)) return lhs;           // x && x -> x
-                        break;
-                    case BinaryOp::LogicalOr:
-                        if (l && is_truthy(*l))  return make_number(1.0); // 1 || x -> 1
-                        if (r && is_truthy(*r))  return make_number(1.0); // x || 1 -> 1
-                        if (l && !is_truthy(*l)) return rhs;              // 0 || x -> x
-                        if (is_same_expr(lhs, rhs)) return lhs;           // x || x -> x
-                        break;
-                    case BinaryOp::Eq:
-                    case BinaryOp::Le:
-                    case BinaryOp::Ge:
-                        if (is_same_expr(lhs, rhs)) return make_number(1.0); // x == x -> 1
-                        break;
-                    case BinaryOp::Neq:
-                    case BinaryOp::Lt:
-                    case BinaryOp::Gt:
-                        if (is_same_expr(lhs, rhs)) return make_number(0.0); // x != x -> 0
-                        break;
-                }
-                return (lhs == bin.lhs && rhs == bin.rhs) ? id : make_binary(bin.op, lhs, rhs);
-            },
-            [this, id, &symbols](const AssignNode& assign) -> NodeId {
-                const NodeId rhs = simplify(assign.rhs, symbols);
-                // Record compile-time constant value if this is a const binding
-                if (assign.is_const_decl) {
-                    if (const double* val = as_const(rhs)) {
-                        symbols[assign.sym].has_const_value = true;
-                        symbols[assign.sym].const_value = *val;
+            return std::visit(overloaded{
+                [index](const NumberNode&) -> INDEX { return index; },
+
+                // Inline 'const' variables whose values are statically known
+                [this, index, &symbols](const VariableNode& node) -> INDEX {
+                    if (const auto& info = symbols[node.symbolIndex]; info.is_const && info.has_const_value)
+                        return make_number(info.const_value);
+                    return index;
+                },
+
+                [this, index, &symbols](const UnaryNode& node) -> INDEX {
+                    const INDEX operatorIndex = simplify(node.operand, symbols);
+                    if (const double* value = as_const(operatorIndex)) {
+                        switch (node.op) {
+                            case UnaryOp::Negate: return make_number(-(*value));
+                            case UnaryOp::Plus: return make_number(+(*value));
+                            case UnaryOp::LogicalNot: return make_number(is_truthy(*value) ? 0.0 : 1.0);
+                            default:;
+                        }
                     }
-                }
-                return (rhs == assign.rhs) ? id : make_assign(assign.sym, rhs, assign.is_const_decl);
-            },
-            [this, id, &symbols](const BlockNode& block) -> NodeId {
-                std::vector new_stmts;
-                new_stmts.reserve(block.stmt_count);
-                bool changed = false;
-                for (uint32_t i = 0; i < block.stmt_count; ++i) {
-                    const NodeId old_stmt = stmt_list_[block.stmt_start + i];
-                    NodeId opt_stmt = simplify(old_stmt, symbols);
-                    if (opt_stmt != old_stmt)
-                        changed = true;
-                    new_stmts.push_back(opt_stmt);
-                }
-                return changed ? make_block(new_stmts) : id;
-            }}, node);
-    }
 
-    // Tree-Walking Evaluator (returns value of the final statement)
-    double eval(const NodeId id, std::vector& env) const {
-        return std::visit(overloaded{
-            [](const NumberNode& num) -> double { return num.value; },
-            [&env](const VariableNode& var) -> double { return env[var.sym]; },
-            [this, &env](const UnaryNode& un) -> double {
-                double value = eval(un.operand, env);
-                switch (un.op) {
-                    case UnaryOp::Negate:     return -value;
-                    case UnaryOp::Plus:       return +value;
-                    case UnaryOp::LogicalNot: return is_truthy(value) ? 0.0 : 1.0;
-                }
-                return 0.0;
-            },
-            [this, &env](const BinaryNode& bin) -> double {
-                // Short-circuit logical operators before evaluating RHS
-                if (bin.op == BinaryOp::LogicalAnd)
-                    return is_truthy(eval(bin.lhs, env)) && is_truthy(eval(bin.rhs, env)) ? 1.0 : 0.0;
-                if (bin.op == BinaryOp::LogicalOr)
-                    return is_truthy(eval(bin.lhs, env)) || is_truthy(eval(bin.rhs, env)) ? 1.0 : 0.0;
-                double l = eval(bin.lhs, env);
-                double r = eval(bin.rhs, env);
-                switch (bin.op) {
-                    case BinaryOp::Add: return l + r;
-                    case BinaryOp::Sub: return l - r;
-                    case BinaryOp::Mul: return l * r;
-                    case BinaryOp::Div:
-                        if (r == 0.0)
-                            throw std::runtime_error("Division by zero");
-                        return l / r;
-                    case BinaryOp::Eq:  return (l == r) ? 1.0 : 0.0;
-                    case BinaryOp::Neq: return (l != r) ? 1.0 : 0.0;
-                    case BinaryOp::Lt:  return (l <  r) ? 1.0 : 0.0;
-                    case BinaryOp::Le:  return (l <= r) ? 1.0 : 0.0;
-                    case BinaryOp::Gt:  return (l >  r) ? 1.0 : 0.0;
-                    case BinaryOp::Ge:  return (l >= r) ? 1.0 : 0.0;
-                    default: return 0.0;
-                }
-            },
-            [this, &env](const AssignNode& assign) -> double {
-                double val = eval(assign.rhs, env);
-                env[assign.sym] = val;
-                return val;
-            },
-            [this, &env](const BlockNode& block) -> double {
-                double last = 0.0;
-                for (uint32_t i = 0; i < block.stmt_count; ++i)
-                    last = eval(stmt_list_[block.stmt_start + i], env);
-                return last;
-            }}, nodes_[id]);
-    }
+                    // Double negation / double logical-not cancellation: --x -> x, !!x -> normalized bool
+                    if (const auto* inner = std::get_if<UnaryNode>(&nodes[operatorIndex]))
+                        if (node.op == UnaryOp::Negate && inner->op == UnaryOp::Negate)
+                            return inner->operand;
+                    if (node.op == UnaryOp::Plus)
+                        return operatorIndex; // +x -> x
+                    return (operatorIndex == node.operand) ? index : make_unary(node.op, operatorIndex);
+                },
+
+                [this, index, &symbols](const BinaryNode& node) -> INDEX {
+                    const INDEX lhs = simplify(node.lhs, symbols);
+                    const INDEX rhs = simplify(node.rhs, symbols);
+                    const double* left = as_const(lhs);
+                    const double* right = as_const(rhs);
+
+#pragma region Constant Folding
+                    if (left && right) {
+                        switch (node.op) {
+                            case BinaryOp::Add: return make_number(*left + *right);
+                            case BinaryOp::Sub: return make_number(*left - *right);
+                            case BinaryOp::Mul: return make_number(*left * *right);
+                            case BinaryOp::Div:
+                                if (*right == 0.0)
+                                    throw std::runtime_error("Division by zero in simplify()");
+                                return make_number(*left / *right);
+                            case BinaryOp::Eq: return make_number((*left == *right) ? 1.0 : 0.0);
+                            case BinaryOp::Neq: return make_number((*left != *right) ? 1.0 : 0.0);
+                            case BinaryOp::Lt: return make_number((*left <  *right) ? 1.0 : 0.0);
+                            case BinaryOp::Le: return make_number((*left <= *right) ? 1.0 : 0.0);
+                            case BinaryOp::Gt: return make_number((*left >  *right) ? 1.0 : 0.0);
+                            case BinaryOp::Ge: return make_number((*left >= *right) ? 1.0 : 0.0);
+                            case BinaryOp::LogicalAnd: return make_number((is_truthy(*left) && is_truthy(*right)) ? 1.0 : 0.0);
+                            case BinaryOp::LogicalOr: return make_number((is_truthy(*left) || is_truthy(*right)) ? 1.0 : 0.0);
+                            default:;
+                        }
+                    }
+#pragma endregion
+
+#pragma region Algebraic Identities
+                    switch (node.op) {
+                        case BinaryOp::Add:
+                            if (is_zero(right)) return lhs; // x + 0 -> x
+                            if (is_zero(left)) return rhs; // 0 + x -> x
+                            break;
+                        case BinaryOp::Sub:
+                            if (is_zero(right)) return lhs; // x - 0 -> x
+                            if (is_zero(left)) return make_unary(UnaryOp::Negate, rhs); // 0 - x -> -x
+                            if (is_same_expr(lhs, rhs)) return make_number(0.0); // x - x -> 0
+                            break;
+                        case BinaryOp::Mul:
+                            if (is_zero(left) || is_zero(right)) return make_number(0.0); // x * 0 -> 0
+                            if (is_one(right)) return lhs; // x * 1 -> x
+                            if (is_one(left)) return rhs; // 1 * x -> x
+                            break;
+                        case BinaryOp::Div:
+                            if (is_zero(left)) return make_number(0.0); // 0 / x -> 0
+                            if (is_one(right)) return lhs; // x / 1 -> x
+                            if (is_same_expr(lhs, rhs)) return make_number(1.0); // x / x -> 1
+                            break;
+
+                        // 3. Logical Short-Circuit & Reflexive Identities
+                        case BinaryOp::LogicalAnd:
+                            if (left && !is_truthy(*left)) return make_number(0.0); // 0 && x -> 0
+                            if (right && !is_truthy(*right)) return make_number(0.0); // x && 0 -> 0
+                            if (left && is_truthy(*left)) return rhs; // 1 && x -> x (preserves truthiness)
+                            if (is_same_expr(lhs, rhs)) return lhs; // x && x -> x
+                            break;
+                        case BinaryOp::LogicalOr:
+                            if (left && is_truthy(*left)) return make_number(1.0); // 1 || x -> 1
+                            if (right && is_truthy(*right)) return make_number(1.0); // x || 1 -> 1
+                            if (left && !is_truthy(*left)) return rhs; // 0 || x -> x
+                            if (is_same_expr(lhs, rhs)) return lhs; // x || x -> x
+                            break;
+                        case BinaryOp::Eq:
+                        case BinaryOp::Le:
+                        case BinaryOp::Ge:
+                            if (is_same_expr(lhs, rhs)) return make_number(1.0); // x == x -> 1
+                            break;
+                        case BinaryOp::Neq:
+                        case BinaryOp::Lt:
+                        case BinaryOp::Gt:
+                            if (is_same_expr(lhs, rhs)) return make_number(0.0); // x != x -> 0
+                            break;
+                        default:;
+                    }
+                    return (lhs == node.lhs && rhs == node.rhs) ? index : make_binary(node.op, lhs, rhs);
+                },
+                [this, index, &symbols](const AssignNode& node) -> INDEX {
+                    const INDEX rhs = simplify(node.rhs, symbols);
+                    // Record compile-time constant value if this is a const binding
+                    if (node.is_const_decl) {
+                        if (const double* value = as_const(rhs)) {
+                            symbols[node.symbol].has_const_value = true;
+                            symbols[node.symbol].const_value = *value;
+                        }
+                    }
+                    return (rhs == node.rhs) ? index : make_assign(node.symbol, rhs, node.is_const_decl);
+                },
+                [this, index, &symbols](const BlockNode& node) -> INDEX {
+                    bool changed = false;
+                    for (uint32_t i = 0; i < node.stmt_count; ++i) {
+                        const INDEX oldSTMT = stmt_list[node.stmt_start + i];
+                        const INDEX optSTMT = simplify(oldSTMT, symbols);
+                        if (optSTMT != oldSTMT)
+                            changed = true;
+                        if constexpr (stmt_cache.is_dynamic)
+                            if (!stmt_cache.can_push())
+                                stmt_cache.expand();
+                        stmt_cache.push(optSTMT);
+                    }
+                    return changed ? make_block(stmt_cache) : index;
+                }}, n);
+#pragma endregion
+        }
 
 #pragma endregion
 
-};
+    };
+
+}

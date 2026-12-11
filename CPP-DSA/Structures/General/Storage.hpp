@@ -83,7 +83,7 @@ namespace DSA {
 
 	}
 
-	template <std::unsigned_integral INDEX_ = uint32_t, template <concepts::AllocatorConfiguration> typename ALLOCATOR_TEMPLATE_ = StandardAllocator>
+	template <std::unsigned_integral INDEX_ = uint32_t, template <typename> typename ALLOCATOR_TEMPLATE_ = StandardAllocator>
 	struct HeapStoragePolicy {
 
 		using INDEX = INDEX_;
@@ -126,15 +126,22 @@ namespace DSA {
 
 			STRUCTURE() noexcept = default;
 
-			explicit STRUCTURE(const INDEX initialCapacity)
+			constexpr explicit STRUCTURE(const INDEX initialCapacity)
 				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
 			{
 				set_data(ALLOCATOR::allocate(initialCapacity));
 			}
 
+			constexpr STRUCTURE(const INDEX initialCapacity, const T& initialValue)
+				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>) : STRUCTURE(initialCapacity)
+			{
+				fill(initialValue, initialCapacity);
+			}
+
 			template <concepts::InputIterator<T> ITERATOR>
-			STRUCTURE(ITERATOR begin, const size_t count) noexcept {
-				set_data(ALLOCATOR::allocate(count));
+			constexpr STRUCTURE(ITERATOR begin, const size_t count)
+				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>) : STRUCTURE(count)
+			{
 				T* const selfData = get_data();
 				for (INDEX index = 0; index < count; ++index, ++begin) {
 					if constexpr (is_move_iterator_v<ITERATOR>)
@@ -145,12 +152,12 @@ namespace DSA {
 			}
 
 			template <concepts::InputIterator<T> ITERATOR>
-			STRUCTURE(ITERATOR begin, ITERATOR end) noexcept : STRUCTURE(begin, std::distance(begin, end)) {}
+			constexpr STRUCTURE(ITERATOR begin, const ITERATOR end)
+			noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>) : STRUCTURE(begin, std::distance(begin, end)) {}
 
-			STRUCTURE(std::initializer_list<T> initializerList)
-				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
+			constexpr STRUCTURE(std::initializer_list<T> initializerList)
+				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>) : STRUCTURE(initializerList.size())
 			{
-				set_data(ALLOCATOR::allocate(initializerList.size()));
 				if constexpr (std::is_trivially_copyable_v<T>)
 					std::memcpy(get_data(), initializerList.data(), initializerList.size() * sizeof(T));
 				else {
@@ -163,7 +170,7 @@ namespace DSA {
 
 			STRUCTURE(const STRUCTURE&) = delete;
 
-			STRUCTURE(const STRUCTURE& other, const INDEX capacity)
+			constexpr STRUCTURE(const STRUCTURE& other, const INDEX capacity)
 				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
 				requires std::is_trivial_v<T>
 			{
@@ -175,7 +182,7 @@ namespace DSA {
 
 #pragma region Destructors
 
-			~STRUCTURE() noexcept {
+			constexpr ~STRUCTURE() noexcept {
 				ALLOCATOR::deallocate(get_data());
 			}
 
@@ -237,23 +244,35 @@ namespace DSA {
 				data = reinterpret_cast<std::byte*>(const_cast<std::remove_cv_t<T>*>(newData));
 			}
 
-			constexpr void fill(const T& value, const INDEX count, const INDEX begin = 0) noexcept {
-				return std::fill_n(get_data() + begin, count, value);
+			constexpr void fill(const T& value, const INDEX count) noexcept {
+				std::fill_n(get_data(), count, value);
 			}
 
-			constexpr void one(const INDEX count, const INDEX begin = 0) noexcept {
+			constexpr void fill(const T& value, const INDEX count, const INDEX begin) noexcept {
+				std::fill_n(get_data() + begin, count, value);
+			}
+
+			constexpr void one(const INDEX count, const INDEX begin) noexcept {
 				std::memset(get_raw_data() + begin, 0xFF, count * sizeof(T));
 			}
 
-			constexpr void one_raw(const size_t count, const INDEX begin = 0) noexcept {
+			constexpr void one_raw(const size_t count) noexcept {
+				std::memset(get_raw_data(), 0xFF, count);
+			}
+
+			constexpr void one_raw(const size_t count, const INDEX begin) noexcept {
 				std::memset(get_raw_data() + begin, 0xFF, count);
 			}
 
-			constexpr void zero(const INDEX count, const INDEX begin = 0) noexcept {
+			constexpr void zero(const INDEX count, const INDEX begin) noexcept {
 				std::memset(get_raw_data() + begin, 0, count * sizeof(T));
 			}
 
-			constexpr void zero_raw(const size_t count, const INDEX begin = 0) noexcept {
+			constexpr void zero_raw(const size_t count) noexcept {
+				std::memset(get_raw_data(), 0, count);
+			}
+
+			constexpr void zero_raw(const size_t count, const INDEX begin) noexcept {
 				std::memset(get_raw_data() + begin, 0, count);
 			}
 
@@ -306,10 +325,14 @@ namespace DSA {
 
 			STRUCTURE() noexcept = default;
 
-			explicit STRUCTURE(const INDEX) noexcept {}
+			constexpr explicit STRUCTURE(const INDEX) noexcept {}
+
+			constexpr STRUCTURE(const INDEX initialCapacity, const T& initialValue) noexcept {
+				fill(initialValue, initialCapacity);
+			}
 
 			template <concepts::InputIterator<T> ITERATOR>
-			STRUCTURE(ITERATOR begin, const size_t count) noexcept {
+			constexpr STRUCTURE(ITERATOR begin, const size_t count) noexcept {
 				T* const selfData = get_data();
 				for (INDEX index = 0; index < count; ++index, ++begin) {
 					if constexpr (is_move_iterator_v<ITERATOR>)
@@ -320,9 +343,9 @@ namespace DSA {
 			}
 
 			template <concepts::InputIterator<T> ITERATOR>
-			STRUCTURE(ITERATOR begin, ITERATOR end) noexcept : STRUCTURE(begin, std::distance(begin, end)) {}
+			constexpr STRUCTURE(ITERATOR begin, const ITERATOR end) noexcept : STRUCTURE(begin, std::distance(begin, end)) {}
 
-			STRUCTURE(std::initializer_list<T> initializerList)
+			constexpr STRUCTURE(std::initializer_list<T> initializerList)
 				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
 			{
 				if constexpr (std::is_trivially_copyable_v<T>)
@@ -393,7 +416,11 @@ namespace DSA {
 #pragma region Setters
 
 			constexpr void fill(const T& value, const INDEX count) noexcept {
-				return std::fill_n(get_data(), count, value);
+				std::fill_n(get_data(), count, value);
+			}
+
+			constexpr void fill(const T& value, const INDEX count, const INDEX begin) noexcept {
+				std::fill_n(get_data() + begin, count, value);
 			}
 
 			constexpr void one() noexcept {
@@ -416,11 +443,15 @@ namespace DSA {
 				std::memset(get_raw_data(), 0xFF, count * sizeof(T));
 			}
 
-			constexpr void one(const INDEX count, const INDEX begin = 0) noexcept {
+			constexpr void one(const INDEX count, const INDEX begin) noexcept {
 				std::memset(get_raw_data() + begin, 0xFF, count * sizeof(T));
 			}
 
-			constexpr void one_raw(const size_t count, const INDEX begin = 0) noexcept {
+			constexpr void one_raw(const size_t count) noexcept {
+				std::memset(get_raw_data(), 0xFF, count);
+			}
+
+			constexpr void one_raw(const size_t count, const INDEX begin) noexcept {
 				std::memset(get_raw_data() + begin, 0xFF, count);
 			}
 
@@ -428,11 +459,15 @@ namespace DSA {
 				std::memset(get_raw_data(), 0, count * sizeof(T));
 			}
 
-			constexpr void zero(const INDEX count, const INDEX begin = 0) noexcept {
+			constexpr void zero(const INDEX count, const INDEX begin) noexcept {
 				std::memset(get_raw_data() + begin, 0, count * sizeof(T));
 			}
 
-			constexpr void zero_raw(const size_t count, const INDEX begin = 0) noexcept {
+			constexpr void zero_raw(const size_t count) noexcept {
+				std::memset(get_raw_data(), 0, count);
+			}
+
+			constexpr void zero_raw(const size_t count, const INDEX begin) noexcept {
 				std::memset(get_raw_data() + begin, 0, count);
 			}
 

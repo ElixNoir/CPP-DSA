@@ -8,32 +8,42 @@
 
 namespace DSA {
 
-	template <concepts::ContainerPolicy ContainerPolicy, std::unsigned_integral T_ = uintmax_t>
-	class Bitset : public ContainerPolicy::template STRUCTURE<Bitmask<T_>> {
+	template <concepts::ContainerPolicy CONTAINER_POLICY, std::unsigned_integral T_ = uintmax_t>
+	class Bitset : public CONTAINER_POLICY::template STRUCTURE<Bitmask<T_>> {
 	public:
 
-		using Base = ContainerPolicy::template STRUCTURE<Bitmask<T_>>;
+#pragma region Definitions
+
+		using Base = CONTAINER_POLICY::template STRUCTURE<Bitmask<T_>>;
 		using typename Base::INDEX;
 		using typename Base::T;
 
 		using BitIndex = promoted_t<INDEX>;
 
-		constexpr static T bit_count = Bitmask<T>::bit_count;
-		constexpr static T bit_shift = Bitmask<T>::bit_shift;
+		constexpr static T_ bit_count = Bitmask<T_>::bit_count;
+		constexpr static T_ bit_shift = Bitmask<T_>::bit_shift;
+
+#pragma endregion
+
+#pragma region Constructors & Destructors
+
+		using Base::Base;
+
+#pragma endregion
 
 #pragma region Methods
 
 #pragma region Getters
 
-		constexpr Bitmask<T>& get_bitmask_from_bitIndex(const BitIndex bitIndex) noexcept {
+		constexpr T& get_bitmask_from_bitIndex(const BitIndex bitIndex) noexcept {
 			return Base::get(bitIndex >> bit_shift);
 		}
 
-		constexpr const Bitmask<T>& get_bitmask_from_bitIndex(const BitIndex bitIndex) const noexcept {
+		constexpr const T& get_bitmask_from_bitIndex(const BitIndex bitIndex) const noexcept {
 			return Base::get(bitIndex >> bit_shift);
 		}
 
-		constexpr Bitmask<T>::T get_bit_at(const BitIndex bitIndex) const noexcept {
+		constexpr T_ get_bit_at(const BitIndex bitIndex) const noexcept {
 			return get_bitmask_from_bitIndex(bitIndex).get(bitIndex & (bit_count - 1));
 		}
 
@@ -52,7 +62,7 @@ namespace DSA {
 			int bitOffset;
 			if constexpr (DIRECTION == Direction::Forward) {
 				while (begin < end) {
-					const Bitmask<T>& mask = Base::get(begin);
+					const T& mask = Base::get(begin);
 					if constexpr (ONES)
 						bitOffset = mask.index_of_trailing_one();
 					else
@@ -64,7 +74,7 @@ namespace DSA {
 			}
 			else {
 				while (begin < end) {
-					const Bitmask<T>& mask = Base::get(--end);
+					const T& mask = Base::get(--end);
 					if constexpr (ONES)
 						bitOffset = mask.index_of_leading_one();
 					else
@@ -91,9 +101,9 @@ namespace DSA {
 
 		template <bool ONES>
 		constexpr BitIndex find_first_bit_at_or_after(const BitIndex bitBegin, const INDEX end) const noexcept {
-			const T initialOffset = bitBegin & (bit_count - 1);
+			const T_ initialOffset = bitBegin & (bit_count - 1);
 			const INDEX begin = bitBegin >> bit_shift;
-			const T bitmask = Base::get(begin);
+			const T& bitmask = Base::get(begin);
 			int bitOffset;
 			if constexpr (ONES)
 				bitOffset = bitmask.index_of_trailing_one(initialOffset);
@@ -120,9 +130,9 @@ namespace DSA {
 
 		template <bool ONES>
 		constexpr BitIndex find_last_bit_at_or_before(const INDEX begin, const BitIndex bitEnd) const noexcept {
-			const T initialOffset = bitEnd & (bit_count - 1);
+			const T_ initialOffset = bitEnd & (bit_count - 1);
 			const INDEX end = bitEnd >> bit_shift;
-			const T bitmask = Base::get(end);
+			const T& bitmask = Base::get(end);
 			int bitOffset;
 			if constexpr (ONES)
 				bitOffset = bitmask.index_of_leading_one(initialOffset);
@@ -214,14 +224,15 @@ namespace DSA {
 				const bool end
 			) :
 				address(address),
-				mask(0),
-				bit(MASK::bit_count),
 				maskCount(maskCount)
 			{
-				if (!end)
+				if (!end) {
 					seek();
-				else
+					bit = 0;
+				} else {
 					mask = maskCount;
+					bit = MASK::bit_count;
+				}
 			}
 
 			#pragma endregion
@@ -265,18 +276,18 @@ namespace DSA {
 		template <bool ONES>
 		constexpr auto begin() const noexcept {
 			const INDEX capacity = Base::get_capacity();
-			return BitsetIterator<INDEX, ONES, T>(Base::get_data(), capacity, false);
+			return BitsetIterator<INDEX, ONES, T_>(Base::get_data(), capacity, false);
 		}
 
 		template <bool ONES>
 		constexpr auto end() const noexcept {
 			const INDEX capacity = Base::get_capacity();
-			return BitsetIterator<INDEX, ONES, T>(Base::get_data(), capacity, true);
+			return BitsetIterator<INDEX, ONES, T_>(Base::get_data(), capacity, true);
 		}
 
 		constexpr auto ones() const noexcept {
 			struct Proxy {
-				Bitset* self;
+				const Bitset* self;
 
 				auto begin() const noexcept { return self->begin<true>(); }
 				auto end() const noexcept { return self->end<true>(); }
@@ -286,7 +297,7 @@ namespace DSA {
 
 		constexpr auto zeros() const noexcept {
 			struct Proxy {
-				Bitset* self;
+				const Bitset* self;
 
 				auto begin() const noexcept { return self->begin<false>(); }
 				auto end() const noexcept { return self->end<false>(); }

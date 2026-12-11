@@ -17,17 +17,17 @@ namespace DSA {
 		};
 
 		template <typename T>
-		concept Collection = Container<T> && CollectionDerivation<T> && requires(T t, typename T::INDEX index, typename T::T data) {
-
-			{ t.add(data) };
-			{ t.remove(index) };
+		concept Collection = Container<T> && CollectionDerivation<T> && requires(T t, typename T::INDEX index, typename T::T value) {
 
 			{ t.can_add(index) } -> std::same_as<bool>;
+			//{ t.can_emplace(index) } -> std::same_as<bool>;
 			{ t.can_remove(index) } -> std::same_as<bool>;
 			{ t.is_empty() } -> std::same_as<bool>;
 			{ t.is_full() } -> std::same_as<bool>;
-
 			{ t.get_size() } -> std::same_as<typename T::INDEX>;
+			{ t.add(value) };
+			//{ t.emplace(value) };
+			{ t.remove(index) };
 
 		};
 
@@ -141,17 +141,19 @@ namespace DSA {
 
 		using Base::Base;
 
-		explicit Collection(const INDEX initialCapacity) : Base(initialCapacity) {}
+		constexpr explicit Collection(const INDEX initialCapacity) : Base(initialCapacity) {}
 
-		Collection(std::initializer_list<T> initializerList) noexcept : Base(initializerList), size(initializerList.size()) {}
+		constexpr Collection(const INDEX initialCapacity, const T& initialValue) : Base(initialCapacity, initialValue) {}
+
+		constexpr Collection(std::initializer_list<T> initializerList) noexcept : Base(initializerList), size(initializerList.size()) {}
 
 		template <concepts::InputIterator<T> ITERATOR>
-		Collection(ITERATOR begin, const size_t count) noexcept : Base(begin, count), size(count) {}
+		constexpr Collection(ITERATOR begin, const size_t count) noexcept : Base(begin, count), size(count) {}
 
 		template <concepts::InputIterator<T> ITERATOR>
-		Collection(ITERATOR begin, ITERATOR end) noexcept : Collection(begin, std::distance(begin, end)) {}
+		constexpr Collection(ITERATOR begin, const ITERATOR end) noexcept : Collection(begin, std::distance(begin, end)) {}
 
-		Collection(const Collection& other)
+		constexpr Collection(const Collection& other)
 			noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
 			requires (!is_offset && !is_sparse)
 		: Base(other), size(other.get_size()) {}
@@ -162,7 +164,7 @@ namespace DSA {
 
 		~Collection() noexcept = default;
 
-		~Collection() noexcept
+		constexpr ~Collection() noexcept
 			requires (!is_sparse)
 		{
 			if constexpr (!std::is_trivially_destructible_v<T>)
@@ -185,6 +187,10 @@ namespace DSA {
 		[[nodiscard]] constexpr bool can_add(const INDEX count = 1) const noexcept {
 			const INDEX capacity = Base::get_capacity();
 			return count <= capacity - get_size();
+		}
+
+		[[nodiscard]] constexpr bool can_emplace(const INDEX count = 1) const noexcept {
+			return can_add(count);
 		}
 
 		[[nodiscard]] constexpr bool can_remove(const INDEX count = 1) const noexcept {

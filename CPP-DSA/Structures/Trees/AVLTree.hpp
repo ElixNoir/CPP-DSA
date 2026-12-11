@@ -23,7 +23,7 @@ namespace DSA {
 	}
 
 	template <concepts::KeyValuePair KEY_VALUE_PAIR, std::unsigned_integral NODE_REFERENCE_TYPE = uint32_t>
-	struct AVLTreeNode : public BinaryTreeNode<NODE_REFERENCE_TYPE> {
+	struct AVLTreeNode : BinaryTreeNode<NODE_REFERENCE_TYPE> {
 
 		using T = KEY_VALUE_PAIR;
 
@@ -37,7 +37,7 @@ namespace DSA {
 	};
 
 	template <concepts::KeyValuePair KEY_VALUE_PAIR, std::unsigned_integral NODE_REFERENCE_TYPE = uint32_t>
-	struct ParentedAVLTreeNode : public BinaryTreeNode<NODE_REFERENCE_TYPE> {
+	struct ParentedAVLTreeNode : BinaryTreeNode<NODE_REFERENCE_TYPE> {
 
 		using T = KEY_VALUE_PAIR;
 
@@ -51,12 +51,14 @@ namespace DSA {
 
 	};
 
-	template <concepts::ContainerPolicy ContainerPolicy, concepts::KeyValuePair KEY_VALUE_PAIR>
+	template <concepts::ContainerPolicy CONTAINER_POLICY, concepts::KeyValuePair KEY_VALUE_PAIR>
 		requires std::is_nothrow_destructible_v<KEY_VALUE_PAIR>
-	class AVLTree : public BinaryTree<ContainerPolicy, AVLTreeNode<KEY_VALUE_PAIR, typename ContainerPolicy::INDEX>> {
+	class AVLTree : public BinaryTree<CONTAINER_POLICY, AVLTreeNode<KEY_VALUE_PAIR, typename CONTAINER_POLICY::INDEX>> {
 	public:
 
-		using Base = BinaryTree<ContainerPolicy, AVLTreeNode<KEY_VALUE_PAIR, typename ContainerPolicy::INDEX>>;
+#pragma region Definitions
+
+		using Base = BinaryTree<CONTAINER_POLICY, AVLTreeNode<KEY_VALUE_PAIR, typename CONTAINER_POLICY::INDEX>>;
 		using typename Base::ALLOCATOR;
 		using typename Base::INDEX;
 		using typename Base::T;
@@ -65,6 +67,8 @@ namespace DSA {
 		using VALUE = T::VALUE;
 
 		constexpr static INDEX invalid_index = Base::invalid_index;
+
+#pragma endregion
 
 	protected:
 

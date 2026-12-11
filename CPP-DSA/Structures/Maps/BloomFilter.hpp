@@ -11,16 +11,20 @@
 
 namespace DSA {
 
-	template <concepts::ContainerPolicy ContainerPolicy, typename KEY>
-	class BloomFilter : public Collection<ContainerPolicy, Bitmask<>> { //! incomplete?
+	template <concepts::ContainerPolicy CONTAINER_POLICY, typename KEY>
+	class BloomFilter : public Collection<CONTAINER_POLICY, Bitmask<>> { // TODO
 	public:
 
-		using Base = Collection<ContainerPolicy, Bitmask<>>;
+#pragma region Definitions
+
+		using Base = Collection<CONTAINER_POLICY, Bitmask<>>;
 		using typename Base::INDEX;
 		using typename Base::T;
 
 		constexpr static auto bit_count = T::bit_count;
 		constexpr static auto bit_shift = T::bit_shift;
+
+#pragma endregion
 
 	protected:
 
@@ -31,30 +35,26 @@ namespace DSA {
 
 		T* data = nullptr;
 
+#pragma endregion
+
+#pragma region Methods
+
 		[[nodiscard]] constexpr static INDEX calculate_bucket_count(const size_t initialCapacity, const double falsePositiveProbability) noexcept {
 			if (initialCapacity == 0 || falsePositiveProbability <= 0 || falsePositiveProbability >= 1)
 				return 1;
 			const double estimate = std::ceil(-static_cast<double>(initialCapacity) * std::log(falsePositiveProbability)
-			                                   / Constants::squared_natural_logarithm_of_2);
+											   / Constants::squared_natural_logarithm_of_2);
 			return static_cast<INDEX>(std::max(1.0, std::min(estimate, static_cast<double>(std::numeric_limits<INDEX>::max()))));
 		}
 
 		[[nodiscard]] constexpr static INDEX calculate_hash_count(const size_t initialCapacity, const INDEX bucketCount) noexcept {
 			if (initialCapacity == 0)
 				return 1;
-			const double estimate = std::round(static_cast<double>(bucketCount) * Constants::natural_logarithm_of_2 / initialCapacity);
+			const double estimate = std::round(static_cast<double>(bucketCount) * Constants::natural_logarithm_of_2 / static_cast<double>(initialCapacity));
 			return static_cast<INDEX>(std::max(1.0, std::min(estimate, static_cast<double>(std::numeric_limits<INDEX>::max()))));
 		}
 
-		[[nodiscard]] constexpr static INDEX storage_count(const INDEX bucketCount) noexcept {
-			return bucketCount / bit_count + (bucketCount % bit_count != 0);
-		}
-
-#pragma endregion
-
-#pragma region Methods
-
-		constexpr uintmax_t hash_again(const uintmax_t hash) const noexcept {
+		[[nodiscard]] constexpr uintmax_t hash_again(const uintmax_t hash) const noexcept {
 			uintmax_t result = hash ^ 0x9e3779b97f4a7c15ULL;
 
 			result ^= result >> 30;
@@ -80,17 +80,22 @@ namespace DSA {
 				destination[index] = (hash1 + index * hash2) & (bucket_count - 1);
 		}
 
+		[[nodiscard]] constexpr static INDEX storage_count(const INDEX bucketCount) noexcept {
+			return bucketCount / bit_count + (bucketCount % bit_count != 0);
+		}
+
 #pragma endregion
 
 	public:
 
 #pragma region Constructors & Destructors
 
-		BloomFilter(const size_t initialCapacity, const double falsePositiveProbability)
+		constexpr BloomFilter(const size_t initialCapacity, const double falsePositiveProbability)
 			noexcept (concepts::NothrowResizableStorage<Base>)
 		: Base(storage_count(calculate_bucket_count(initialCapacity, falsePositiveProbability))),
 			bucket_count(calculate_bucket_count(initialCapacity, falsePositiveProbability)),
-			hash_count(calculate_hash_count(initialCapacity, bucket_count)), data(Base::get_data()) {
+			hash_count(calculate_hash_count(initialCapacity, bucket_count)), data(Base::get_data())
+		{
 			assert(initialCapacity > 0, "Bloom filter capacity must be positive");
 			assert(falsePositiveProbability > 0 && falsePositiveProbability < 1, "False-positive probability must be between zero and one");
 			Base::zero();

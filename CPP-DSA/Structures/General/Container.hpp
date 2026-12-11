@@ -55,6 +55,8 @@ namespace DSA {
 		class STRUCTURE : public STORAGE_POLICY::template STRUCTURE<T_> {
 		public:
 
+#pragma region Definitions
+
 			using Base = STORAGE_POLICY::template STRUCTURE<T_>;
 			using typename Base::ALLOCATOR;
 			using typename Base::INDEX;
@@ -66,6 +68,8 @@ namespace DSA {
 			constexpr static INDEX maximum_capacity = Base::maximum_capacity;
 
 			constexpr static bool is_offset = D::is_offset;
+
+#pragma endregion
 
 		protected:
 
@@ -96,20 +100,29 @@ namespace DSA {
 				else {
 					T* const newData = ALLOCATOR::allocate(newCapacity);
 
-					if constexpr (RESIZE_OPERATION == ResizeOperation::GROW)
+					if constexpr (RESIZE_OPERATION == ResizeOperation::GROW) {
+						assert(explicitCapacity != 0, "'explicitCapacity'==0");
 						std::memcpy(newData, oldData, explicitCapacity * sizeof(T));
-					else if constexpr (RESIZE_OPERATION == ResizeOperation::SHRINK)
+					}
+					else if constexpr (RESIZE_OPERATION == ResizeOperation::SHRINK) {
+						assert(newCapacity != 0, "'newCapacity'==0");
 						std::memcpy(newData, oldData, newCapacity * sizeof(T));
+					}
 					else {
-						if (newCapacity >= explicitCapacity)
+						if (newCapacity >= explicitCapacity) {
+							assert(explicitCapacity != 0, "'explicitCapacity'==0");
 							std::memcpy(newData, oldData, explicitCapacity * sizeof(T));
-						else
+						}
+						else {
+							assert(newCapacity != 0, "'newCapacity'==0");
 							std::memcpy(newData, oldData, newCapacity * sizeof(T));
+						}
 					}
 
 					ALLOCATOR::deallocate(oldData);
 					Base::set_data(newData);
 				}
+				set_capacity(newCapacity);
 			}
 
 #pragma endregion
@@ -120,21 +133,25 @@ namespace DSA {
 
 			using Base::Base;
 
-			explicit STRUCTURE(const INDEX initialCapacity)
+			constexpr explicit STRUCTURE(const INDEX initialCapacity)
 				noexcept (concepts::NothrowResizableStorage<Base>)
 			: Base(initialCapacity), capacity(initialCapacity) {}
 
-			template <concepts::InputIterator<T> ITERATOR>
-			STRUCTURE(ITERATOR begin, const size_t count) noexcept : Base(begin, count), capacity(count) {}
+			constexpr explicit STRUCTURE(const INDEX initialCapacity, const T& initialValue)
+				noexcept (concepts::NothrowResizableStorage<Base>)
+			: Base(initialCapacity, initialValue), capacity(initialCapacity) {}
 
 			template <concepts::InputIterator<T> ITERATOR>
-			STRUCTURE(ITERATOR begin, ITERATOR end) noexcept : STRUCTURE(begin, std::distance(begin, end)) {}
+			constexpr STRUCTURE(ITERATOR begin, const size_t count) noexcept : Base(begin, count), capacity(count) {}
 
-			STRUCTURE(std::initializer_list<T> initializerList) noexcept
+			template <concepts::InputIterator<T> ITERATOR>
+			constexpr STRUCTURE(ITERATOR begin, const ITERATOR end) noexcept : STRUCTURE(begin, std::distance(begin, end)) {}
+
+			constexpr STRUCTURE(std::initializer_list<T> initializerList) noexcept
 				requires (!is_offset)
 			: Base(initializerList), capacity(initializerList.size()) {}
 
-			STRUCTURE(const STRUCTURE& other)
+			constexpr STRUCTURE(const STRUCTURE& other)
 				noexcept (concepts::NothrowResizableStorage<Base>)
 				requires (is_dynamic && !is_offset)
 			: Base(other.get_capacity()), capacity(other.get_capacity()) {
@@ -142,7 +159,7 @@ namespace DSA {
 				std::copy(otherData, otherData + get_capacity(), Base::get_data());
 			}
 
-			STRUCTURE(const STRUCTURE& other)
+			constexpr STRUCTURE(const STRUCTURE& other)
 				noexcept (concepts::NothrowResizableStorage<Base>)
 				requires (!is_dynamic && !is_offset)
 			{

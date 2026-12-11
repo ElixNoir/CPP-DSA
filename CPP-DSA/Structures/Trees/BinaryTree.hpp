@@ -43,7 +43,7 @@ namespace DSA {
 	};
 
 	template <typename T_, std::unsigned_integral NODE_REFERENCE_TYPE = uint32_t>
-	struct BinaryTreeValueNode : public BinaryTreeNode<NODE_REFERENCE_TYPE> {
+	struct BinaryTreeValueNode : BinaryTreeNode<NODE_REFERENCE_TYPE> {
 
 		using T = T_;
 
@@ -55,19 +55,21 @@ namespace DSA {
 
 	};
 
-	struct BinaryTreeDerivation : public CollectionDerivation {
+	struct BinaryTreeDerivation : CollectionDerivation {
 
 		constexpr static bool is_offset = true;
 		constexpr static bool is_sparse = true;
 
 	};
 
-	template <concepts::ContainerPolicy ContainerPolicy, concepts::BinaryTreeNode TREE_NODE = BinaryTreeNode<typename ContainerPolicy::INDEX>>
+	template <concepts::ContainerPolicy CONTAINER_POLICY, concepts::BinaryTreeNode TREE_NODE = BinaryTreeNode<typename CONTAINER_POLICY::INDEX>>
 		requires std::is_nothrow_destructible_v<TREE_NODE>
-	class BinaryTree : public Collection<ContainerPolicy, TREE_NODE, BinaryTreeDerivation> {
+	class BinaryTree : public Collection<CONTAINER_POLICY, TREE_NODE, BinaryTreeDerivation> {
 	public:
 
-		using Base = Collection<ContainerPolicy, TREE_NODE, BinaryTreeDerivation>;
+#pragma region Definitions
+
+		using Base = Collection<CONTAINER_POLICY, TREE_NODE, BinaryTreeDerivation>;
 		using typename Base::ALLOCATOR;
 		using typename Base::INDEX;
 		using typename Base::T;
@@ -77,6 +79,8 @@ namespace DSA {
 		constexpr static bool is_dynamic = Base::is_dynamic;
 
 		constexpr static INDEX invalid_index = Base::invalid_index;
+
+#pragma endregion
 
 	protected:
 

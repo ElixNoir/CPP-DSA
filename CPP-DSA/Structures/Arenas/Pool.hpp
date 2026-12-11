@@ -7,20 +7,20 @@
 
 namespace DSA {
 
-	template <concepts::ContainerPolicy ContainerPolicy, typename T_>
+	template <concepts::ContainerPolicy CONTAINER_POLICY, typename T_>
 		requires std::is_nothrow_destructible_v<T_>
-	class Pool : public Collection<ContainerPolicy, T_> {
+	class Pool : public Collection<CONTAINER_POLICY, T_> {
 	public:
 
-		using Base = Collection<ContainerPolicy, T_>;
+		using Base = Collection<CONTAINER_POLICY, T_>;
 		using typename Base::ALLOCATOR;
 		using typename Base::INDEX;
 		using typename Base::T;
 
 		using BitsetPolicy = std::conditional_t<
-			concepts::DynamicStoragePolicy<ContainerPolicy>,
-			HeapStoragePolicy<INDEX, ContainerPolicy::template ALLOCATOR_TEMPLATE>,
-			InlineStoragePolicy<((ContainerPolicy::maximum_capacity + Bitmask<>::bit_count - 1) >> Bitmask<>::bit_shift)>
+			concepts::DynamicStoragePolicy<CONTAINER_POLICY>,
+			HeapStoragePolicy<INDEX, CONTAINER_POLICY::template ALLOCATOR_TEMPLATE>,
+			InlineStoragePolicy<((CONTAINER_POLICY::maximum_capacity + Bitmask<>::bit_count - 1) >> Bitmask<>::bit_shift)>
 		>;
 
 		constexpr static bool is_dynamic = Base::is_dynamic;
@@ -28,7 +28,7 @@ namespace DSA {
 	protected:
 
 		INDEX allocated_top = 0;
-		Stack<ContainerPolicy, INDEX> free_stack;
+		Stack<CONTAINER_POLICY, INDEX> free_stack;
 
 #pragma region Methods
 

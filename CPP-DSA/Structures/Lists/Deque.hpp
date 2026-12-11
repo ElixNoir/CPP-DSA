@@ -6,17 +6,21 @@
 
 namespace DSA {
 
-	template <concepts::ContainerPolicy ContainerPolicy, typename T_>
+	template <concepts::ContainerPolicy CONTAINER_POLICY, typename T_>
 		requires std::is_nothrow_destructible_v<T_>
-	class Deque : public Collection<ContainerPolicy, T_> {
+	class Deque : public Collection<CONTAINER_POLICY, T_> {
 	public:
 
-		using Base = Collection<ContainerPolicy, T_>;
+#pragma region Definitions
+
+		using Base = Collection<CONTAINER_POLICY, T_>;
 		using typename Base::ALLOCATOR;
 		using typename Base::INDEX;
 		using typename Base::T;
 
 		constexpr static bool is_dynamic = Base::is_dynamic;
+
+#pragma endregion
 
 	protected:
 

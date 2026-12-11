@@ -4,10 +4,314 @@
 
 /*
 
-template <bool HAS_SSE2 = has_sse2>
+struct i32x4 {
+	using Lanes = std::array<int32_t, 4>;
+	using T = SIMD128Storage<Lanes>::type;
+
+	T data{};
+
+	[[nodiscard]] static constexpr T make_lanes(const Lanes& lanes) noexcept {
+		return std::bit_cast<T>(lanes);
+	}
+	[[nodiscard]] constexpr __m128i native() const noexcept { return std::bit_cast<__m128i>(data); }
+	[[nodiscard]] static constexpr i32x4 from_native(const __m128i value) noexcept {
+		i32x4 result;
+		result.data = std::bit_cast<T>(value);
+		return result;
+	}
+
+	[[nodiscard]] static constexpr int32_t wrapping_add(const int32_t lhs, const int32_t rhs) noexcept {
+		return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(lhs) + std::bit_cast<uint32_t>(rhs));
+	}
+
+	[[nodiscard]] static constexpr int32_t wrapping_sub(const int32_t lhs, const int32_t rhs) noexcept {
+		return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(lhs) - std::bit_cast<uint32_t>(rhs));
+	}
+
+	[[nodiscard]] static constexpr int32_t wrapping_mul(const int32_t lhs, const int32_t rhs) noexcept {
+		return std::bit_cast<int32_t>(std::bit_cast<uint32_t>(lhs) * std::bit_cast<uint32_t>(rhs));
+	}
+
+	[[nodiscard]] static constexpr int32_t arithmetic_shift_right(const int32_t value, const unsigned count) noexcept {
+		if (count >= 32)
+			return value < 0 ? -1 : 0;
+		if (count == 0)
+			return value;
+
+		uint32_t shifted = std::bit_cast<uint32_t>(value) >> count;
+		if (value < 0)
+			shifted |= ~uint32_t(0) << (32 - count);
+		return std::bit_cast<int32_t>(shifted);
+	}
+
+	i32x4() noexcept = default;
+
+	[[nodiscard]] constexpr explicit i32x4(const int32_t value) noexcept
+		: data(make_lanes({ value, value, value, value })) {}
+
+	[[nodiscard]] constexpr i32x4(const int32_t e0, const int32_t e1, const int32_t e2, const int32_t e3) noexcept
+		: data(make_lanes({ e0, e1, e2, e3 })) {}
+
+	[[nodiscard]] constexpr explicit i32x4(const Lanes& lanes) noexcept : data(make_lanes(lanes)) {}
+	template <typename U = T>
+	requires (sizeof(U) == 16 && !std::is_same_v<U, Lanes>)
+	[[nodiscard]] constexpr explicit i32x4(const U value) noexcept : data(value) {}
+
+	[[nodiscard]] static constexpr i32x4 load(const int32_t* source) noexcept {
+		if constexpr (has_sse2)
+			return from_native(_mm_load_si128(reinterpret_cast<const __m128i*>(source)));
+		else
+			return i32x4(Lanes{ source[0], source[1], source[2], source[3] });
+	}
+
+	[[nodiscard]] static constexpr i32x4 loadu(const int32_t* source) noexcept {
+		if constexpr (has_sse2)
+			return from_native(_mm_loadu_si128(reinterpret_cast<const __m128i*>(source)));
+		else
+			return i32x4(Lanes{ source[0], source[1], source[2], source[3] });
+	}
+
+	[[nodiscard]] constexpr Lanes to_array() const noexcept {
+		return std::bit_cast<Lanes>(data);
+	}
+
+	[[nodiscard]] constexpr int32_t operator[](const std::size_t index) const noexcept {
+		return to_array()[index];
+	}
+
+	[[nodiscard]] constexpr i32x4 add_epi32(const i32x4 other) const noexcept {
+		if constexpr (has_sse2)
+			return from_native(_mm_add_epi32(native(), other.native()));
+		else
+			return i32x4(Lanes{ wrapping_add((*this)[0], other[0]), wrapping_add((*this)[1], other[1]),
+				wrapping_add((*this)[2], other[2]), wrapping_add((*this)[3], other[3]) });
+	}
+
+	[[nodiscard]] constexpr i32x4 sub_epi32(const i32x4 other) const noexcept {
+		if constexpr (has_sse2)
+			return from_native(_mm_sub_epi32(native(), other.native()));
+		else
+			return i32x4(Lanes{ wrapping_sub((*this)[0], other[0]), wrapping_sub((*this)[1], other[1]),
+				wrapping_sub((*this)[2], other[2]), wrapping_sub((*this)[3], other[3]) });
+	}
+
+	[[nodiscard]] constexpr i32x4 mullo_epi32(const i32x4 other) const noexcept {
+		return i32x4(Lanes{ wrapping_mul((*this)[0], other[0]), wrapping_mul((*this)[1], other[1]),
+			wrapping_mul((*this)[2], other[2]), wrapping_mul((*this)[3], other[3]) });
+	}
+	[[nodiscard]] constexpr i32x4 mul_epu32(const i32x4 other) const noexcept {
+		if constexpr (has_sse2)
+			return from_native(_mm_mul_epu32(native(), other.native()));
+		else {
+			const std::array<uint64_t, 2> products{
+				static_cast<uint64_t>(std::bit_cast<uint32_t>((*this)[0])) * std::bit_cast<uint32_t>(other[0]),
+				static_cast<uint64_t>(std::bit_cast<uint32_t>((*this)[2])) * std::bit_cast<uint32_t>(other[2])
+			};
+			return i32x4(std::bit_cast<Lanes>(products));
+		}
+	}
+	[[nodiscard]] constexpr i32x4 packs_epi32(const i32x4 other) const noexcept {
+		if constexpr (has_sse2)
+			return from_native(_mm_packs_epi32(native(), other.native()));
+		else {
+			std::array<int16_t, 8> packed{};
+			for (std::size_t i = 0; i < 4; ++i)
+				packed[i] = static_cast<int16_t>(std::clamp((*this)[i], -32768, 32767));
+			for (std::size_t i = 0; i < 4; ++i)
+				packed[i + 4] = static_cast<int16_t>(std::clamp(other[i], -32768, 32767));
+			return i32x4(std::bit_cast<Lanes>(packed));
+		}
+	}
+
+	[[nodiscard]] constexpr i32x4 div_epi32(const i32x4 other) const noexcept {
+		return i32x4(Lanes{ (*this)[0] / other[0], (*this)[1] / other[1],
+			(*this)[2] / other[2], (*this)[3] / other[3] });
+	}
+
+	[[nodiscard]] constexpr i32x4 cmpeq_epi32(const i32x4 other) const noexcept {
+		if constexpr (has_sse2)
+			return from_native(_mm_cmpeq_epi32(native(), other.native()));
+		else
+			return i32x4(Lanes{ (*this)[0] == other[0] ? -1 : 0, (*this)[1] == other[1] ? -1 : 0,
+				(*this)[2] == other[2] ? -1 : 0, (*this)[3] == other[3] ? -1 : 0 });
+	}
+
+	[[nodiscard]] constexpr i32x4 cmpgt_epi32(const i32x4 other) const noexcept {
+		if constexpr (has_sse2)
+			return from_native(_mm_cmpgt_epi32(native(), other.native()));
+		else
+			return i32x4(Lanes{ (*this)[0] > other[0] ? -1 : 0, (*this)[1] > other[1] ? -1 : 0,
+				(*this)[2] > other[2] ? -1 : 0, (*this)[3] > other[3] ? -1 : 0 });
+	}
+
+	[[nodiscard]] constexpr i32x4 cmplt_epi32(const i32x4 other) const noexcept { return other.cmpgt_epi32(*this); }
+	[[nodiscard]] constexpr i32x4 cmpge_epi32(const i32x4 other) const noexcept { return cmplt_epi32(other).andnot_si128(i32x4(-1)); }
+	[[nodiscard]] constexpr i32x4 cmple_epi32(const i32x4 other) const noexcept { return cmpgt_epi32(other).andnot_si128(i32x4(-1)); }
+	[[nodiscard]] constexpr i32x4 cmpneq_epi32(const i32x4 other) const noexcept { return cmpeq_epi32(other).andnot_si128(i32x4(-1)); }
+
+	[[nodiscard]] constexpr i32x4 and_si128(const i32x4 other) const noexcept {
+		if constexpr (has_sse2) return from_native(_mm_and_si128(native(), other.native()));
+		else return i32x4(Lanes{ (*this)[0] & other[0], (*this)[1] & other[1], (*this)[2] & other[2], (*this)[3] & other[3] });
+	}
+	[[nodiscard]] constexpr i32x4 andnot_si128(const i32x4 other) const noexcept {
+		if constexpr (has_sse2) return from_native(_mm_andnot_si128(native(), other.native()));
+		else return i32x4(Lanes{ ~(*this)[0] & other[0], ~(*this)[1] & other[1], ~(*this)[2] & other[2], ~(*this)[3] & other[3] });
+	}
+	[[nodiscard]] constexpr i32x4 or_si128(const i32x4 other) const noexcept {
+		if constexpr (has_sse2) return from_native(_mm_or_si128(native(), other.native()));
+		else return i32x4(Lanes{ (*this)[0] | other[0], (*this)[1] | other[1], (*this)[2] | other[2], (*this)[3] | other[3] });
+	}
+	[[nodiscard]] constexpr i32x4 xor_si128(const i32x4 other) const noexcept {
+		if constexpr (has_sse2) return from_native(_mm_xor_si128(native(), other.native()));
+		else return i32x4(Lanes{ (*this)[0] ^ other[0], (*this)[1] ^ other[1], (*this)[2] ^ other[2], (*this)[3] ^ other[3] });
+	}
+
+	[[nodiscard]] constexpr i32x4 min_epi32(const i32x4 other) const noexcept {
+		const i32x4 greater = cmpgt_epi32(other);
+		return greater.and_si128(other).or_si128(greater.andnot_si128(*this));
+	}
+	[[nodiscard]] constexpr i32x4 max_epi32(const i32x4 other) const noexcept {
+		const i32x4 greater = cmpgt_epi32(other);
+		return greater.and_si128(*this).or_si128(greater.andnot_si128(other));
+	}
+
+	[[nodiscard]] constexpr i32x4 slli_epi32(const unsigned count) const noexcept {
+		if constexpr (has_sse2) return from_native(_mm_sll_epi32(native(), _mm_cvtsi32_si128(count >= 32 ? 32 : static_cast<int>(count))));
+		else return i32x4(Lanes{ count < 32 ? std::bit_cast<int32_t>(std::bit_cast<uint32_t>((*this)[0]) << count) : 0,
+			count < 32 ? std::bit_cast<int32_t>(std::bit_cast<uint32_t>((*this)[1]) << count) : 0,
+			count < 32 ? std::bit_cast<int32_t>(std::bit_cast<uint32_t>((*this)[2]) << count) : 0,
+			count < 32 ? std::bit_cast<int32_t>(std::bit_cast<uint32_t>((*this)[3]) << count) : 0 });
+	}
+	[[nodiscard]] constexpr i32x4 srli_epi32(const unsigned count) const noexcept {
+		if constexpr (has_sse2) return from_native(_mm_srl_epi32(native(), _mm_cvtsi32_si128(count >= 32 ? 32 : static_cast<int>(count))));
+		else return i32x4(Lanes{ count < 32 ? static_cast<int32_t>(std::bit_cast<uint32_t>((*this)[0]) >> count) : 0,
+			count < 32 ? static_cast<int32_t>(std::bit_cast<uint32_t>((*this)[1]) >> count) : 0,
+			count < 32 ? static_cast<int32_t>(std::bit_cast<uint32_t>((*this)[2]) >> count) : 0,
+			count < 32 ? static_cast<int32_t>(std::bit_cast<uint32_t>((*this)[3]) >> count) : 0 });
+	}
+	[[nodiscard]] constexpr i32x4 srai_epi32(const unsigned count) const noexcept {
+		if constexpr (has_sse2) return from_native(_mm_sra_epi32(native(), _mm_cvtsi32_si128(count >= 32 ? 32 : static_cast<int>(count))));
+		else return i32x4(Lanes{ arithmetic_shift_right((*this)[0], count), arithmetic_shift_right((*this)[1], count),
+			arithmetic_shift_right((*this)[2], count), arithmetic_shift_right((*this)[3], count) });
+	}
+	template <unsigned COUNT>
+	[[nodiscard]] constexpr i32x4 slli_epi32() const noexcept {
+		static_assert(COUNT < 256);
+		if constexpr (has_sse2) return from_native(_mm_slli_epi32(native(), COUNT));
+		else return slli_epi32(COUNT);
+	}
+	template <unsigned COUNT>
+	[[nodiscard]] constexpr i32x4 srli_epi32() const noexcept {
+		static_assert(COUNT < 256);
+		if constexpr (has_sse2) return from_native(_mm_srli_epi32(native(), COUNT));
+		else return srli_epi32(COUNT);
+	}
+	template <unsigned COUNT>
+	[[nodiscard]] constexpr i32x4 srai_epi32() const noexcept {
+		static_assert(COUNT < 256);
+		if constexpr (has_sse2) return from_native(_mm_srai_epi32(native(), COUNT));
+		else return srai_epi32(COUNT);
+	}
+
+	[[nodiscard]] constexpr i32x4 add_epi64(const i32x4 other) const noexcept {
+		if constexpr (has_sse2)
+			return from_native(_mm_add_epi64(native(), other.native()));
+		else {
+			const auto lhs = std::bit_cast<std::array<uint64_t, 2>>(data);
+			const auto rhs = std::bit_cast<std::array<uint64_t, 2>>(other.data);
+			return i32x4(std::bit_cast<Lanes>(std::array<uint64_t, 2>{ lhs[0] + rhs[0], lhs[1] + rhs[1] }));
+		}
+	}
+	[[nodiscard]] constexpr i32x4 sub_epi64(const i32x4 other) const noexcept {
+		if constexpr (has_sse2)
+			return from_native(_mm_sub_epi64(native(), other.native()));
+		else {
+			const auto lhs = std::bit_cast<std::array<uint64_t, 2>>(data);
+			const auto rhs = std::bit_cast<std::array<uint64_t, 2>>(other.data);
+			return i32x4(std::bit_cast<Lanes>(std::array<uint64_t, 2>{ lhs[0] - rhs[0], lhs[1] - rhs[1] }));
+		}
+	}
+	[[nodiscard]] constexpr i32x4 unpacklo_epi64(const i32x4 other) const noexcept {
+		if constexpr (has_sse2) return from_native(_mm_unpacklo_epi64(native(), other.native()));
+		else return i32x4(std::bit_cast<Lanes>(std::array<uint64_t, 2>{
+			std::bit_cast<std::array<uint64_t, 2>>(data)[0], std::bit_cast<std::array<uint64_t, 2>>(other.data)[0] }));
+	}
+	[[nodiscard]] constexpr i32x4 unpackhi_epi64(const i32x4 other) const noexcept {
+		if constexpr (has_sse2) return from_native(_mm_unpackhi_epi64(native(), other.native()));
+		else return i32x4(std::bit_cast<Lanes>(std::array<uint64_t, 2>{
+			std::bit_cast<std::array<uint64_t, 2>>(data)[1], std::bit_cast<std::array<uint64_t, 2>>(other.data)[1] }));
+	}
+
+	template <int CONTROL>
+	[[nodiscard]] constexpr i32x4 shuffle_epi32() const noexcept {
+		static_assert(CONTROL >= 0 && CONTROL <= 255);
+		if constexpr (has_sse2) return from_native(_mm_shuffle_epi32(native(), CONTROL));
+		else return i32x4(Lanes{ (*this)[(CONTROL) & 3], (*this)[(CONTROL >> 2) & 3],
+			(*this)[(CONTROL >> 4) & 3], (*this)[(CONTROL >> 6) & 3] });
+	}
+	[[nodiscard]] constexpr i32x4 unpacklo_epi32(const i32x4 other) const noexcept {
+		if constexpr (has_sse2) return from_native(_mm_unpacklo_epi32(native(), other.native()));
+		else return i32x4(Lanes{ (*this)[0], other[0], (*this)[1], other[1] });
+	}
+	[[nodiscard]] constexpr i32x4 unpackhi_epi32(const i32x4 other) const noexcept {
+		if constexpr (has_sse2) return from_native(_mm_unpackhi_epi32(native(), other.native()));
+		else return i32x4(Lanes{ (*this)[2], other[2], (*this)[3], other[3] });
+	}
+
+	[[nodiscard]] constexpr int movemask_epi32() const noexcept {
+		if constexpr (has_sse2) {
+			const int mask = _mm_movemask_epi8(native());
+			return ((mask >> 3) & 1) | ((mask >> 6) & 2) | ((mask >> 9) & 4) | ((mask >> 12) & 8);
+		}
+		else
+			return (((*this)[0] < 0) ? 1 : 0) | (((*this)[1] < 0) ? 2 : 0)
+				| (((*this)[2] < 0) ? 4 : 0) | (((*this)[3] < 0) ? 8 : 0);
+	}
+
+	constexpr void store(int32_t* destination) const noexcept {
+		if constexpr (has_sse2) _mm_store_si128(reinterpret_cast<__m128i*>(destination), native());
+		else for (std::size_t i = 0; i < 4; ++i) destination[i] = (*this)[i];
+	}
+	constexpr void storeu(int32_t* destination) const noexcept {
+		if constexpr (has_sse2) _mm_storeu_si128(reinterpret_cast<__m128i*>(destination), native());
+		else for (std::size_t i = 0; i < 4; ++i) destination[i] = (*this)[i];
+	}
+	constexpr void storel_epi64(int32_t* destination) const noexcept {
+		if constexpr (has_sse2) _mm_storel_epi64(reinterpret_cast<__m128i*>(destination), native());
+		else { destination[0] = (*this)[0]; destination[1] = (*this)[1]; }
+	}
+	constexpr void stream_si128(int32_t* destination) const noexcept {
+		if constexpr (has_sse2) _mm_stream_si128(reinterpret_cast<__m128i*>(destination), native());
+		else store(destination);
+	}
+
+	[[nodiscard]] constexpr uintmax_t hash() const noexcept {
+		uintmax_t result = 14695981039346656037ull;
+		for (const int32_t lane : to_array()) {
+			uint32_t bits = std::bit_cast<uint32_t>(lane);
+			for (unsigned byte = 0; byte < sizeof(bits); ++byte) {
+				result = (result ^ static_cast<uint8_t>(bits)) * 1099511628211ull;
+				bits >>= 8;
+			}
+		}
+		return result;
+	}
+	constexpr void swap(i32x4& other) noexcept { const T temporary = data; data = other.data; other.data = temporary; }
+	[[nodiscard]] explicit constexpr operator T() const noexcept { return data; }
+	[[nodiscard]] constexpr i32x4 operator+(const i32x4 other) const noexcept { return add_epi32(other); }
+	[[nodiscard]] constexpr i32x4 operator-(const i32x4 other) const noexcept { return sub_epi32(other); }
+	[[nodiscard]] constexpr i32x4 operator*(const i32x4 other) const noexcept { return mullo_epi32(other); }
+	[[nodiscard]] constexpr i32x4 operator/(const i32x4 other) const noexcept { return div_epi32(other); }
+
+	friend std::ostream& operator<<(std::ostream& stream, const i32x4 value) {
+		return stream << '{' << value[0] << ", " << value[1] << ", " << value[2] << ", " << value[3] << '}';
+	}
+};
+
+#if 0
 struct i32x4 { //! incomplete
 
-	using T = std::conditional_t<HAS_SSE2, __m128i, std::array<int32_t, 4>>;
+	using T = std::conditional_t<has_sse2, __m128i, std::array<int32_t, 4>>;
 
 	T data;
 
@@ -15,12 +319,12 @@ struct i32x4 { //! incomplete
 
 	i32x4() noexcept = default;
 
-	[[nodiscard]] constexpr i32x4(const int32_t value) noexcept : data(_mm_set1_epi32(value)) {}
+	[[nodiscard]] constexpr explicit i32x4(const int32_t value) noexcept : data(_mm_set1_epi32(value)) {}
 
 	[[nodiscard]] constexpr i32x4(const int32_t e0, const int32_t e1, const int32_t e2, const int32_t e3)
 		noexcept : data(_mm_setr_epi32(e0, e1, e2, e3)) {}
 
-	[[nodiscard]] constexpr i32x4(T value) noexcept : data(value) {}
+	[[nodiscard]] constexpr explicit i32x4(T value) noexcept : data(value) {}
 
 #pragma endregion
 
@@ -32,7 +336,7 @@ struct i32x4 { //! incomplete
 	/// Add packed 32-bit integers in <code>this</code> and <code>other</code>.
 	/// </summary>
 	[[nodiscard]] constexpr i32x4 add(i32x4 other) const noexcept {
-		if constexpr (has_sse)
+		if constexpr (has_sse2)
 			return _mm_add_epi32(data, other);
 		else
 			return { data[0] + other[0], data[1] + other[1],
@@ -43,7 +347,7 @@ struct i32x4 { //! incomplete
 	/// Divide packed 32-bit integers in <code>this</code> by packed elements in <code>other</code>.
 	/// </summary>
 	[[nodiscard]] constexpr i32x4 div(i32x4 other) const noexcept {
-		if constexpr (has_sse)
+		if constexpr (has_sse2)
 			return _mm_div_ps(data, other); //! incomplete
 		else
 			return { data[0] / other[0], data[1] / other[1], data[2] / other[2], data[3] / other[3] };
@@ -852,5 +1156,6 @@ struct i32x4 { //! incomplete
 #pragma endregion
 
 };
+#endif
 
 */

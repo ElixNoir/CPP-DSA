@@ -29,7 +29,7 @@ namespace DSA {
 	}
 
 	template <concepts::PatriciaTreeKey T_, std::unsigned_integral NODE_REFERENCE_TYPE = uint32_t>
-	struct PatriciaTreeNode : public BinaryTreeValueNode<T_, NODE_REFERENCE_TYPE> {
+	struct PatriciaTreeNode : BinaryTreeValueNode<T_, NODE_REFERENCE_TYPE> { // TODO
 
 		using T = T_;
 
@@ -40,15 +40,19 @@ namespace DSA {
 
 	};
 
-	template <concepts::ContainerPolicy ContainerPolicy, typename T_ = String>
-	class PatriciaTree : public BinaryTree<ContainerPolicy, PatriciaTreeNode<T_, typename ContainerPolicy::INDEX>> {
+	template <concepts::ContainerPolicy CONTAINER_POLICY, typename T_ = const char*>
+	class PatriciaTree : public BinaryTree<CONTAINER_POLICY, PatriciaTreeNode<T_, typename CONTAINER_POLICY::INDEX>> {
 	public:
 
-		using Base = BinaryTree<ContainerPolicy, PatriciaTreeNode<T_, typename ContainerPolicy::INDEX>>;
+#pragma region Definitions
+
+		using Base = BinaryTree<CONTAINER_POLICY, PatriciaTreeNode<T_, typename CONTAINER_POLICY::INDEX>>;
 		using typename Base::INDEX;
 		using typename Base::T;
 
 		using KEY = T_;
+
+#pragma endregion
 
 	protected:
 

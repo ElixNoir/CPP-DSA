@@ -2,22 +2,16 @@
 
 #include "../General/Container.hpp"
 
-#include <cstddef>
-#include <cstdint>
 #include <bit>
-#include <limits>
 #include <new>
-#include <type_traits>
-#include <cstring>
-#include <algorithm>
 
 namespace DSA {
 
-	template <concepts::ContainerPolicy ContainerPolicy, size_t MINIMUM_BLOCK_SIZE = 16>
-	class BuddyArena : public ContainerPolicy::template STRUCTURE<std::byte> {
+	template <concepts::ContainerPolicy CONTAINER_POLICY, size_t MINIMUM_BLOCK_SIZE = 16>
+	class BuddyArena : public CONTAINER_POLICY::template STRUCTURE<std::byte> {
 	protected:
 
-		using Base = ContainerPolicy::template STRUCTURE<std::byte>;
+		using Base = CONTAINER_POLICY::template STRUCTURE<std::byte>;
 		using typename Base::ALLOCATOR;
 		using typename Base::INDEX;
 
@@ -63,35 +57,35 @@ namespace DSA {
 
 #pragma region Block Utilities
 
-		[[nodiscard]] constexpr static size_t block_size(size_t order) noexcept {
+		[[nodiscard]] constexpr static size_t block_size(const size_t order) noexcept {
 			return size_t{ 1 } << order;
 		}
 
-		[[nodiscard]] constexpr static size_t list_index(size_t order) noexcept {
+		[[nodiscard]] constexpr static size_t list_index(const size_t order) noexcept {
 			return order - get_minimum_order();
 		}
 
-		[[nodiscard]] constexpr static uint8_t encode_free(size_t order) noexcept {
+		[[nodiscard]] constexpr static uint8_t encode_free(const size_t order) noexcept {
 			return static_cast<uint8_t>(order) | free_flag;
 		}
 
-		[[nodiscard]] constexpr static bool is_free(uint8_t state) noexcept {
+		[[nodiscard]] constexpr static bool is_free(const uint8_t state) noexcept {
 			return (state & free_flag) != 0 && state != invalid_state;
 		}
 
-		[[nodiscard]] constexpr static size_t decode_order(uint8_t state) noexcept {
+		[[nodiscard]] constexpr static size_t decode_order(const uint8_t state) noexcept {
 			return state & ~free_flag;
 		}
 
-		[[nodiscard]] constexpr static size_t block_slot(INDEX index) noexcept {
+		[[nodiscard]] constexpr static size_t block_slot(const INDEX index) noexcept {
 			return static_cast<size_t>(index) / MINIMUM_BLOCK_SIZE;
 		}
 
-		[[nodiscard]] constexpr Header& header_at(INDEX index) noexcept {
+		[[nodiscard]] constexpr Header& header_at(const INDEX index) noexcept {
 			return *std::launder(reinterpret_cast<Header*>(Base::get_data() + index));
 		}
 
-		[[nodiscard]] constexpr const Header& header_at(INDEX index) const noexcept {
+		[[nodiscard]] constexpr const Header& header_at(const INDEX index) const noexcept {
 			return *std::launder(reinterpret_cast<const Header*>(Base::get_data() + index));
 		}
 
