@@ -20,6 +20,12 @@ namespace DSA {
 
 #pragma endregion
 
+#pragma region Constructors
+
+		constexpr explicit Bitmask(const T newValue) noexcept : data(newValue) {}
+
+#pragma endregion
+
 #pragma region Helpers
 
 		constexpr static T bit_count = std::numeric_limits<T>::digits;
@@ -275,7 +281,12 @@ namespace DSA {
 			return bit_count - count_leading_zeros();
 		}
 
-		[[nodiscard]] constexpr int index_of_leading_one(const T bitIndex) const noexcept {
+		[[nodiscard]] constexpr int index_of_leading_one_after(const T bitIndex) const noexcept {
+			assert(bitIndex >= bit_count, "'bitIndex'>='bit_count'");
+			return bit_count - std::countl_zero(data & ((maximum_value >> 1) >> bitIndex));
+		}
+
+		[[nodiscard]] constexpr int index_of_leading_one_at_or_after(const T bitIndex) const noexcept {
 			assert(bitIndex >= bit_count, "'bitIndex'>='bit_count'");
 			return bit_count - std::countl_zero(data & (maximum_value >> bitIndex));
 		}
@@ -284,7 +295,12 @@ namespace DSA {
 			return bit_count - count_leading_ones();
 		}
 
-		[[nodiscard]] constexpr int index_of_leading_zero(const T bitIndex) const noexcept {
+		[[nodiscard]] constexpr int index_of_leading_zero_after(const T bitIndex) const noexcept {
+			assert(bitIndex >= bit_count, "'bitIndex'>='bit_count'");
+			return bit_count - std::countl_zero(~data & ((maximum_value >> 1) >> bitIndex));
+		}
+
+		[[nodiscard]] constexpr int index_of_leading_zero_at_or_after(const T bitIndex) const noexcept {
 			assert(bitIndex >= bit_count, "'bitIndex'>='bit_count'");
 			return bit_count - std::countl_zero(~data & (maximum_value >> bitIndex));
 		}
@@ -293,7 +309,12 @@ namespace DSA {
 			return count_trailing_zeros();
 		}
 
-		[[nodiscard]] constexpr int index_of_trailing_one(const T bitIndex) const noexcept {
+		[[nodiscard]] constexpr int index_of_trailing_one_after(const T bitIndex) const noexcept {
+			assert(bitIndex >= bit_count, "'bitIndex'>='bit_count'");
+			return std::countr_zero(data & ((maximum_value << 1) << bitIndex));
+		}
+
+		[[nodiscard]] constexpr int index_of_trailing_one_at_or_after(const T bitIndex) const noexcept {
 			assert(bitIndex >= bit_count, "'bitIndex'>='bit_count'");
 			return std::countr_zero(data & (maximum_value << bitIndex));
 		}
@@ -302,7 +323,12 @@ namespace DSA {
 			return count_trailing_ones();
 		}
 
-		[[nodiscard]] constexpr int index_of_trailing_zero(const T bitIndex) const noexcept {
+		[[nodiscard]] constexpr int index_of_trailing_zero_after(const T bitIndex) const noexcept {
+			assert(bitIndex >= bit_count, "'bitIndex'>='bit_count'");
+			return std::countr_zero(~data & ((maximum_value << 1) << bitIndex));
+		}
+
+		[[nodiscard]] constexpr int index_of_trailing_zero_at_or_after(const T bitIndex) const noexcept {
 			assert(bitIndex >= bit_count, "'bitIndex'>='bit_count'");
 			return std::countr_zero(~data & (maximum_value << bitIndex));
 		}
@@ -335,6 +361,14 @@ namespace DSA {
 
 		[[nodiscard]] constexpr bool is_power_of_2() const noexcept {
 			return count_ones();
+		}
+
+#pragma endregion
+
+#pragma region Operators
+
+		[[nodiscard]] constexpr explicit operator T() const noexcept {
+			return data;
 		}
 
 #pragma endregion

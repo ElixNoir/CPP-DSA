@@ -129,6 +129,8 @@ namespace DSA {
 			constexpr explicit STRUCTURE(const INDEX initialCapacity)
 				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
 			{
+				assert(initialCapacity > 0, "'initialCapacity'<=0");
+
 				set_data(ALLOCATOR::allocate(initialCapacity));
 			}
 
@@ -183,6 +185,7 @@ namespace DSA {
 #pragma region Destructors
 
 			constexpr ~STRUCTURE() noexcept {
+				assert(get_data() != nullptr, "'data'==nullptr");
 				ALLOCATOR::deallocate(get_data());
 			}
 

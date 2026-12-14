@@ -173,8 +173,16 @@ namespace DSA {
 
 #pragma region Checks
 
-			[[nodiscard]] constexpr bool contains_index(INDEX index) const noexcept {
+			[[nodiscard]] constexpr bool contains_index(const INDEX index) const noexcept {
 				return index < get_capacity();
+			}
+
+			[[nodiscard]] constexpr bool is_invalid_index(const INDEX index) const noexcept {
+				return !is_valid_index(index);
+			}
+
+			[[nodiscard]] constexpr bool is_valid_index(const INDEX index) const noexcept {
+				return contains_index(index);
 			}
 
 #pragma endregion

@@ -23,6 +23,9 @@ namespace DSA {
 		using Controls = Collection<CONTAINER_POLICY, uint8_t>;
 
 		constexpr static bool is_dynamic = Base::is_dynamic;
+
+		constexpr static INDEX invalid_index = Base::invalid_index;
+
 		constexpr static INDEX group_width = 16;
 		constexpr static uint8_t empty_control = 0x80;
 		constexpr static uint8_t deleted_control = 0xFE;
@@ -30,7 +33,12 @@ namespace DSA {
 #pragma endregion
 
 	protected:
+
+#pragma region Properties
+
 		Controls controls;
+
+#pragma endregion
 
 		static constexpr INDEX wrap(const INDEX start, const INDEX offset, const INDEX capacity) noexcept {
 			const INDEX remaining = capacity - start;
@@ -41,14 +49,14 @@ namespace DSA {
 			return static_cast<uint8_t>(hash & 0x7F);
 		}
 
-		static void construct_relocated(T* const destination, T& source) {
+		constexpr static void construct_relocated(T* const destination, T& source) {
 			if constexpr (std::is_nothrow_move_constructible_v<T> || !std::is_copy_constructible_v<T>)
 				move_construct_at(destination, source);
 			else
 				copy_construct_at(destination, source);
 		}
 
-		static INDEX find_rehash_slot(const uint8_t* const controlData, const INDEX capacity, const INDEX start) noexcept {
+		constexpr static INDEX find_rehash_slot(const uint8_t* const controlData, const INDEX capacity, const INDEX start) noexcept {
 			for (INDEX distance = 0; distance < capacity; ++distance) {
 				const INDEX index = wrap(start, distance, capacity);
 				if (controlData[index] == empty_control)
@@ -57,7 +65,7 @@ namespace DSA {
 			return capacity;
 		}
 
-		void helper_resize(const INDEX requestedCapacity) requires is_dynamic {
+		constexpr void helper_resize(const INDEX requestedCapacity) requires is_dynamic {
 			const INDEX oldCapacity = Base::get_capacity();
 			const INDEX size = Base::get_size();
 			const INDEX capacity = requestedCapacity < size ? size : requestedCapacity;
@@ -70,10 +78,10 @@ namespace DSA {
 			if (targetCapacity > controls.get_capacity())
 				controls.grow(targetCapacity);
 
-			typename Base::TRACKED newStates(wordCapacity);
+			typename Base::Tracked newStates(wordCapacity);
 			newStates.zero();
 			Controls newControls(targetCapacity);
-			std::fill_n(newControls.get_data(), targetCapacity, empty_control);
+			newControls.fill(empty_control);
 			T* const newData = ALLOCATOR::allocate(targetCapacity);
 			T* const oldData = Base::get_data();
 
@@ -83,7 +91,7 @@ namespace DSA {
 						continue;
 					T& key = oldData[oldIndex];
 					const uint64_t hash = Algorithms::hash(key);
-					const INDEX start = static_cast<INDEX>(hash % targetCapacity);
+					const auto start = static_cast<INDEX>(hash % targetCapacity);
 					const INDEX newIndex = find_rehash_slot(newControls.get_data(), targetCapacity, start);
 					if (newIndex == targetCapacity)
 						throw std::length_error("Swiss hashmap has no free rehash slot");
@@ -107,7 +115,7 @@ namespace DSA {
 			Base::tracked.zero();
 			for (const INDEX index : newStates.ones())
 				Base::tracked.set_bit_at(index);
-			std::fill_n(controls.get_data(), controls.get_capacity(), empty_control);
+			controls.fill(empty_control);
 			std::copy_n(newControls.get_data(), targetCapacity, controls.get_data());
 			ALLOCATOR::deallocate(oldData);
 			Base::set_capacity(targetCapacity);
@@ -115,25 +123,32 @@ namespace DSA {
 		}
 
 	public:
+
+#pragma region Constructors
+
 		using Base::Base;
 
-		SwissHashmap() : Base(), controls() {
-			std::fill_n(controls.get_data(), controls.get_capacity(), empty_control);
-		}
+		constexpr SwissHashmap() : Base(), controls() {}
 
-		SwissHashmap(const INDEX initialCapacity)
+		constexpr explicit SwissHashmap(const INDEX initialCapacity)
+			noexcept (concepts::NothrowResizableStorage<Base>)
 			requires is_dynamic
 			: Base(initialCapacity), controls(initialCapacity)
 		{
-			std::fill_n(controls.get_data(), controls.get_capacity(), empty_control);
+			controls.zero();
 		}
 
-		[[nodiscard]] INDEX find_occupied(const T& key) const noexcept {
+#pragma endregion
+
+#pragma region Methods
+
+		[[nodiscard]] constexpr INDEX find_occupied(const T& key) const noexcept {
 			const INDEX capacity = Base::get_capacity();
-			if (capacity == 0)
-				return capacity;
+
+			assert(capacity > 0, "'capacity'<=0");
+
 			const uint64_t hash = Algorithms::hash(key);
-			const INDEX start = static_cast<INDEX>(hash % capacity);
+			const auto start = static_cast<INDEX>(hash % capacity);
 			const uint8_t keyFingerprint = fingerprint(hash);
 			const T* const data = Base::get_data();
 
@@ -143,138 +158,182 @@ namespace DSA {
 					const INDEX index = wrap(start, group + lane, capacity);
 					const uint8_t control = controls.get(index);
 					if (control == empty_control)
-						return capacity;
+						return invalid_index;
 					if (control == keyFingerprint && Base::tracked.get_bit_at(index) && key == data[index])
 						return index;
 				}
 			}
-			return capacity;
+
+			return invalid_index;
 		}
 
-		[[nodiscard]] INDEX find_unoccupied(const T& key) const noexcept {
+		[[nodiscard]] constexpr INDEX find_unoccupied(const T& key) const noexcept {
 			const INDEX capacity = Base::get_capacity();
-			if (capacity == 0)
-				return capacity;
-			const INDEX start = static_cast<INDEX>(Algorithms::hash(key) % capacity);
+
+			assert(capacity > 0, "'capacity'<=0");
+
+			const auto start = static_cast<INDEX>(Algorithms::hash(key) % capacity);
 			INDEX firstDeleted = capacity;
 			for (INDEX distance = 0; distance < capacity; ++distance) {
 				const INDEX index = wrap(start, distance, capacity);
-				const uint8_t control = controls.get(index);
-				if (control == deleted_control && firstDeleted == capacity)
+				if (const uint8_t control = controls.get(index); control == deleted_control && firstDeleted == capacity)
 					firstDeleted = index;
 				else if (control == empty_control)
 					return firstDeleted == capacity ? index : firstDeleted;
 			}
+
 			return firstDeleted;
 		}
 
-		INDEX insert(const T& key) {
+		constexpr INDEX insert(const T& key)
+			noexcept (std::is_nothrow_copy_constructible_v<T>)
+		{
 			const INDEX capacity = Base::get_capacity();
-			const INDEX existing = find_occupied(key);
-			if (existing != capacity)
-				return existing;
+
+			assert(capacity > 0, "'capacity'<=0");
+
 			const INDEX index = find_unoccupied(key);
 			if (index == capacity)
-				return capacity;
-			const uint8_t keyFingerprint = fingerprint(Algorithms::hash(key));
-			copy_construct_at(Base::get_data() + index, key);
-			Base::tracked.set_bit_at(index);
-			controls.get(index) = keyFingerprint;
-			Base::set_size(Base::get_size() + 1);
+				return invalid_index;
+
+			insert_at(key, index);
+
 			return index;
 		}
 
-		INDEX insert(T&& key) {
+		constexpr INDEX insert(T&& key)
+			noexcept (std::is_nothrow_move_constructible_v<T>)
+		{
 			const INDEX capacity = Base::get_capacity();
-			const INDEX existing = find_occupied(key);
-			if (existing != capacity)
-				return existing;
+
+			assert(capacity > 0, "'capacity'<=0");
+
 			const INDEX index = find_unoccupied(key);
 			if (index == capacity)
-				return capacity;
-			const uint8_t keyFingerprint = fingerprint(Algorithms::hash(key));
+				return invalid_index;
+
+			insert_at(key, index);
+
+			return index;
+		}
+
+		[[nodiscard]] constexpr bool can_insert_at(const INDEX index) const noexcept {
+			return !Base::is_tracking(index);
+		}
+
+		constexpr void insert_at(const T& key, const INDEX index)
+			noexcept (std::is_nothrow_copy_constructible_v<T>)
+		{
+			assert(Base::is_valid_index(index), "Base::is_invalid_index(index)==true");
+
+			copy_construct_at(Base::get_data() + index, key);
+			controls.get(index) = fingerprint(Algorithms::hash(key));
+			Base::tracked.set_bit_at(index);
+			Base::set_size(Base::get_size() + 1);
+		}
+
+		constexpr void insert_at(T&& key, const INDEX index)
+			noexcept (std::is_nothrow_move_constructible_v<T>)
+		{
+			assert(Base::is_valid_index(index), "Base::is_invalid_index(index)==true");
+
 			move_construct_at(Base::get_data() + index, key);
+			controls.get(index) = fingerprint(Algorithms::hash(key));
 			Base::tracked.set_bit_at(index);
-			controls.get(index) = keyFingerprint;
 			Base::set_size(Base::get_size() + 1);
-			return index;
 		}
 
-		INDEX insert_at(const T& key, const INDEX index) {
-			const INDEX capacity = Base::get_capacity();
-			if (index >= capacity || Base::tracked.get_bit_at(index) || find_unoccupied(key) != index)
-				return capacity;
-			const uint8_t keyFingerprint = fingerprint(Algorithms::hash(key));
-			copy_construct_at(Base::get_data() + index, key);
-			Base::tracked.set_bit_at(index);
-			controls.get(index) = keyFingerprint;
-			Base::set_size(Base::get_size() + 1);
-			return index;
+		[[nodiscard]] constexpr bool can_remove_at(const INDEX index) const noexcept {
+			return Base::is_tracking(index);
 		}
 
-		void remove(const T& key) noexcept {
+		constexpr void remove(const T& key) noexcept {
 			remove_at(find_occupied(key));
 		}
 
-		void remove_at(const INDEX index) noexcept {
+		constexpr void remove_at(const INDEX index) noexcept {
 			const INDEX capacity = Base::get_capacity();
-			if (index >= capacity || !Base::tracked.get_bit_at(index))
-				return;
+
+			assert(Base::is_valid_index(index), "Base::is_invalid_index(index)==true");
+
 			if constexpr (!std::is_trivially_destructible_v<T>)
 				destroy_at(Base::get_data() + index);
-			Base::tracked.reset_bit_at(index);
 			controls.get(index) = deleted_control;
+			Base::untrack(index);
 			Base::set_size(Base::get_size() - 1);
 		}
 
-		INDEX upsert(const T& key) {
+		constexpr INDEX upsert(const T& key) {
 			const INDEX index = find_occupied(key);
 			return index == Base::get_capacity() ? insert(key) : index;
 		}
 
-		INDEX upsert(T&& key) {
+		constexpr INDEX upsert(T&& key) {
 			const INDEX index = find_occupied(key);
 			return index == Base::get_capacity() ? insert(std::move(key)) : index;
 		}
 
-		void empty() noexcept {
-			Base::empty();
-			std::fill_n(controls.get_data(), controls.get_capacity(), empty_control);
-		}
+#pragma region Memory Management
 
-		[[nodiscard]] bool should_grow() const noexcept {
+		constexpr void double_capacity()
+			noexcept (concepts::NothrowResizableStorage<Base>)
+			requires is_dynamic
+		{
 			const INDEX capacity = Base::get_capacity();
-			return capacity == 0 || static_cast<double>(Base::get_size()) / capacity > 0.8;
+			grow(capacity << 1);
 		}
 
-		void grow(const INDEX newCapacity) requires is_dynamic {
-			if (newCapacity > Base::get_capacity())
-				helper_resize(newCapacity);
+		constexpr void empty() noexcept {
+			Base::empty();
+			controls.fill(empty_control);
 		}
 
-		void reserve(const INDEX newCapacity) requires is_dynamic {
+		[[nodiscard]] constexpr bool should_grow() const noexcept {
+			return static_cast<double>(Base::get_size()) / Base::get_capacity() > 0.8;
+		}
+
+		constexpr void grow(const INDEX newCapacity)
+			noexcept (concepts::NothrowResizableStorage<Base>)
+			requires is_dynamic
+		{
+			helper_resize(newCapacity);
+		}
+
+		constexpr void reserve(const INDEX newCapacity)
+			noexcept (concepts::NothrowResizableStorage<Base>)
+			requires is_dynamic
+		{
 			if (newCapacity > Base::get_capacity())
 				grow(newCapacity);
 		}
 
-		void resize(const INDEX newCapacity) requires is_dynamic {
+		constexpr void resize(const INDEX newCapacity)
+			noexcept (concepts::NothrowResizableStorage<Base>)
+			requires is_dynamic
+		{
 			if (newCapacity >= Base::get_capacity())
 				grow(newCapacity);
 			else
 				shrink(newCapacity);
 		}
 
-		void shrink(const INDEX newCapacity) requires is_dynamic {
+		constexpr void shrink(const INDEX newCapacity)
+			noexcept (concepts::NothrowResizableStorage<Base>)
+			requires is_dynamic
+		{
 			helper_resize(newCapacity);
 		}
 
-		void double_capacity() requires is_dynamic {
-			const INDEX capacity = Base::get_capacity();
-			grow(capacity == 0 ? 1 : capacity << 1);
-		}
-
-		void shrink_to_fit() requires is_dynamic {
+		constexpr void shrink_to_fit()
+			noexcept (concepts::NothrowResizableStorage<Base>)
+			requires is_dynamic
+		{
 			resize(Base::get_size());
 		}
+
+#pragma endregion
+
+#pragma endregion
+
 	};
 }

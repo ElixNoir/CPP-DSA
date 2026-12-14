@@ -10,12 +10,18 @@ namespace DSA {
 	class Hashmap : public TrackedContainer<ContainerPolicy, T_> {
 	public:
 
+#pragma region Definitions
+
 		using Base = TrackedContainer<ContainerPolicy, T_>;
 		using typename Base::ALLOCATOR;
 		using typename Base::INDEX;
 		using typename Base::T;
 
 		constexpr static bool is_dynamic = Base::is_dynamic;
+
+		constexpr static INDEX invalid_index = Base::invalid_index;
+
+#pragma endregion
 
 	protected:
 
@@ -158,13 +164,13 @@ namespace DSA {
 					return index;
 
 			if (end == capacity) {
-				end = Base::find_first_untracked_at_or_before(begin);
-				for (INDEX index = 0; index < begin; ++index)
+				end = Base::find_first_untracked_before(begin);
+				for (INDEX index = 0; index < end; ++index)
 					if (key == data[index])
 						return index;
 			}
 
-			return capacity;
+			return invalid_index;
 		}
 
 		[[nodiscard]] constexpr INDEX find_occupied(const T& key) const noexcept {
@@ -181,16 +187,16 @@ namespace DSA {
 				if (key == data[index])
 					return index;
 
-			return capacity;
+			return invalid_index;
 		}
 
 		[[nodiscard]] constexpr INDEX find_unoccupied(const T& key) const noexcept {
 			const INDEX capacity = Base::get_capacity();
 			const INDEX begin = Algorithms::hash(key) % capacity;
 
-			INDEX index = Base::find_first_untracked(begin, capacity);
+			INDEX index = Base::find_first_untracked_at_or_after(begin);
 			if (index == capacity)
-				index = Base::find_unoccupied(0, capacity);
+				index = Base::find_first_untracked_before(begin);
 			//if (index == capacity) // if container is used well, unreachable due to threshold in DynamicContainer
 			//    return capacity;
 
@@ -201,39 +207,47 @@ namespace DSA {
 			return !contains(key);
 		}
 
-		constexpr INDEX insert(const T& key) {
+		/// @details Use @ref upsert instead if you're unsure if the key already exists in this map.
+		/// @see upsert(const T&)
+		constexpr INDEX insert(const T& key)
+			noexcept (std::is_nothrow_copy_constructible_v<T>)
+		{
 			const INDEX capacity = Base::get_capacity();
 			return insert_at(key, find_unoccupied(key));
 		}
 
-		constexpr INDEX insert(T&& key) {
+		/// @details Use @ref upsert instead if you're unsure if the key already exists in this map.
+		/// @see upsert(T&&)
+		constexpr INDEX insert(T&& key)
+			noexcept (std::is_nothrow_move_constructible_v<T>)
+		{
 			const INDEX capacity = Base::get_capacity();
 			return insert_at(std::forward<T>(key), find_unoccupied(key));
 		}
 
 		[[nodiscard]] constexpr bool can_insert_at(const INDEX index) const noexcept {
-			return !Base::tracked.get_bit_at(index);
+			return !Base::is_tracking(index);
 		}
 
-		constexpr INDEX insert_at(const T& key, const INDEX index)
+		constexpr void insert_at(const T& key, const INDEX index)
 			noexcept (std::is_nothrow_copy_constructible_v<T>)
 		{
 			copy_construct_at(Base::get_data() + index, key);
 			Base::track(index);
 			Base::set_size(Base::get_size() + 1);
-			return index;
 		}
 
-		constexpr INDEX insert_at(T&& key, const INDEX index)
+		constexpr void insert_at(T&& key, const INDEX index)
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
 			move_construct_at(Base::get_data() + index, key);
 			Base::track(index);
 			Base::set_size(Base::get_size() + 1);
-			return index;
 		}
 
-		constexpr INDEX upsert(const T& key) {
+		constexpr INDEX upsert(const T& key)
+			noexcept (std::is_nothrow_copy_constructible_v<T>)
+		{
 			const INDEX capacity = Base::get_capacity();
 			const INDEX index = find_occupied(key);
 			if (index == capacity)
@@ -241,7 +255,9 @@ namespace DSA {
 			return index;
 		}
 
-		constexpr INDEX upsert(T&& key) {
+		constexpr INDEX upsert(T&& key)
+			noexcept (std::is_nothrow_move_constructible_v<T>)
+		{
 			const INDEX capacity = Base::get_capacity();
 			const INDEX index = find_occupied(key);
 			if (index == capacity)

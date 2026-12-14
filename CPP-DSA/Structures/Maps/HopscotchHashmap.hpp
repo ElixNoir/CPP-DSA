@@ -3,92 +3,118 @@
 #include "../../Algorithms/Memory/hash.hpp"
 #include "../Arenas/TrackedContainer.hpp"
 
-#include <algorithm>
-#include <cstdint>
-#include <limits>
-#include <stdexcept>
-#include <type_traits>
-
 namespace DSA {
 
 	template <concepts::ContainerPolicy ContainerPolicy, typename T_>
 		requires std::is_nothrow_destructible_v<T_>
 	class HopscotchHashmap : public TrackedContainer<ContainerPolicy, T_> {
 	public:
+
+#pragma region Definitions
+
 		using Base = TrackedContainer<ContainerPolicy, T_>;
 		using typename Base::ALLOCATOR;
 		using typename Base::INDEX;
 		using typename Base::T;
-		using Neighborhoods = Collection<ContainerPolicy, uint64_t>;
 
 		constexpr static bool is_dynamic = Base::is_dynamic;
-		constexpr static INDEX neighborhood_width = std::numeric_limits<uint64_t>::digits;
+
+		constexpr static INDEX invalid_index = Base::invalid_index;
+
+#pragma endregion
 
 	protected:
-		Neighborhoods neighborhoods;
 
-		static constexpr INDEX wrap(const INDEX start, const INDEX offset, const INDEX capacity) noexcept {
+#pragma region Properties
+
+		Base::Tracked neighborhoods;
+
+#pragma endregion
+
+		[[nodiscard]] constexpr static INDEX wrap(const INDEX start, const INDEX offset, const INDEX capacity) noexcept {
 			const INDEX remaining = capacity - start;
 			return offset >= remaining ? offset - remaining : start + offset;
 		}
 
-		static constexpr INDEX distance(const INDEX home, const INDEX slot, const INDEX capacity) noexcept {
-			return slot >= home ? slot - home : (capacity - home) + slot;
+		[[nodiscard]] constexpr static INDEX distance(const INDEX begin, const INDEX slot, const INDEX capacity) noexcept {
+			return slot >= begin ? slot - begin : (capacity - begin) + slot;
 		}
 
-		static constexpr INDEX limit(const INDEX capacity) noexcept {
-			return capacity < neighborhood_width ? capacity : neighborhood_width;
+		[[nodiscard]] constexpr static INDEX limit(const INDEX capacity) noexcept {
+			return capacity < Base::bit_count ? capacity : Base::bit_count;
 		}
 
-		static void construct_relocated(T* const destination, T& source) {
+		constexpr static void construct_relocated(T* const destination, T& source) {
 			if constexpr (std::is_nothrow_move_constructible_v<T> || !std::is_copy_constructible_v<T>)
 				move_construct_at(destination, source);
 			else
 				copy_construct_at(destination, source);
 		}
 
-		static INDEX find_place(T* const data, typename Base::TRACKED& states, uint64_t* const homes,
-			const INDEX capacity, const INDEX home)
+		[[nodiscard]] constexpr static INDEX find_place(T* const data, Base::Tracked& states, uint64_t* const begins,
+			const INDEX capacity, const INDEX begin)
 		{
 			INDEX empty = capacity;
 			for (INDEX offset = 0; offset < capacity; ++offset) {
-				const INDEX slot = wrap(home, offset, capacity);
+				const INDEX slot = wrap(begin, offset, capacity);
 				if (!states.get_bit_at(slot)) {
 					empty = slot;
 					break;
 				}
 			}
 			if (empty == capacity)
-				return capacity;
+				return invalid_index;
 
-			while (distance(home, empty, capacity) >= limit(capacity)) {
+			while (distance(begin, empty, capacity) >= limit(capacity)) {
 				bool relocated = false;
 				for (INDEX back = limit(capacity) - 1; back > 0 && !relocated; --back) {
-					const INDEX candidateHome = empty >= back ? empty - back : capacity - (back - empty);
-					const uint64_t bitmap = homes[candidateHome];
+					const INDEX candidateBegin = empty >= back ? empty - back : capacity - (back - empty);
+					const uint64_t bitmask = begins[candidateBegin];
 					for (INDEX offset = back; offset > 0; --offset) {
 						const INDEX sourceOffset = offset - 1;
-						if ((bitmap & (uint64_t{1} << sourceOffset)) == 0)
+						if ((bitmask & (uint64_t{1} << sourceOffset)) == 0)
 							continue;
-						const INDEX source = wrap(candidateHome, sourceOffset, capacity);
+						const INDEX source = wrap(candidateBegin, sourceOffset, capacity);
 						construct_relocated(data + empty, data[source]);
 						if constexpr (!std::is_trivially_destructible_v<T>)
 							destroy_at(data + source);
 						states.reset_bit_at(source);
 						states.set_bit_at(empty);
-						homes[candidateHome] = (bitmap & ~(uint64_t{1} << sourceOffset)) | (uint64_t{1} << back);
+						begins[candidateBegin] = (bitmask & ~(uint64_t{1} << sourceOffset)) | (uint64_t{1} << back);
 						empty = source;
 						relocated = true;
 						break;
 					}
 				}
 				if (!relocated)
-					return capacity;
+					return invalid_index;
 			}
 			return empty;
 		}
 
-		void helper_resize(const INDEX requestedCapacity) requires is_dynamic {
+		template <ResizeOperation RESIZE_OPERATION>
+			requires (RESIZE_OPERATION == ResizeOperation::GROW ||
+				RESIZE_OPERATION == ResizeOperation::SHRINK)
+		constexpr void helper_resize(const INDEX requestedCapacity)
+			requires is_dynamic
+		{
+			const INDEX oldCapacity = Base::get_capacity();
+			const INDEX size = Base::get_size();
+
+			assert(requestedCapacity != 0, "'requestedCapacity'==0");
+			assert(requestedCapacity >= size, "'requestedCapacity'<'size'");
+
+			if constexpr (RESIZE_OPERATION == ResizeOperation::GROW)
+				assert(requestedCapacity > oldCapacity,
+					"GROW:'requestedCapacity'<='oldCapacity'");
+			else
+				assert(requestedCapacity < oldCapacity,
+					"SHRINK:'requestedCapacity'>='oldCapacity'");
+
+			// ...
+		}
+
+		constexpr void helper_resize(const INDEX requestedCapacity) requires is_dynamic {
 			const INDEX oldCapacity = Base::get_capacity();
 			const INDEX size = Base::get_size();
 			const INDEX capacity = requestedCapacity < size ? size : requestedCapacity;
@@ -101,9 +127,9 @@ namespace DSA {
 			if (targetCapacity > neighborhoods.get_capacity())
 				neighborhoods.grow(targetCapacity);
 
-			typename Base::TRACKED newStates(wordCapacity);
+			typename Base::Tracked newStates(wordCapacity);
 			newStates.zero();
-			Neighborhoods newNeighborhoods(targetCapacity);
+			typename Base::Tracked newNeighborhoods(targetCapacity);
 			std::fill_n(newNeighborhoods.get_data(), targetCapacity, uint64_t{0});
 			T* const newData = ALLOCATOR::allocate(targetCapacity);
 			T* const oldData = Base::get_data();
@@ -113,13 +139,13 @@ namespace DSA {
 					if (oldIndex >= oldCapacity)
 						continue;
 					T& key = oldData[oldIndex];
-					const INDEX home = Algorithms::hash(key) % targetCapacity;
-					const INDEX newIndex = find_place(newData, newStates, newNeighborhoods.get_data(), targetCapacity, home);
+					const INDEX begin = Algorithms::hash(key) % targetCapacity;
+					const INDEX newIndex = find_place(newData, newStates, newNeighborhoods.get_data(), targetCapacity, begin);
 					if (newIndex == targetCapacity)
 						throw std::length_error("Hopscotch neighborhood is saturated");
 					construct_relocated(newData + newIndex, key);
 					newStates.set_bit_at(newIndex);
-					newNeighborhoods.get(home) |= uint64_t{1} << distance(home, newIndex, targetCapacity);
+					newNeighborhoods.get(begin) |= uint64_t{1} << distance(begin, newIndex, targetCapacity);
 				}
 			}
 			catch (...) {
@@ -136,8 +162,8 @@ namespace DSA {
 						destroy_at(oldData + index);
 			Base::tracked.zero();
 			for (const INDEX index : newStates.ones())
-				Base::tracked.set_bit_at(index);
-			std::fill_n(neighborhoods.get_data(), neighborhoods.get_capacity(), uint64_t{0});
+				Base::track(index);
+			neighborhoods.zero();
 			std::copy_n(newNeighborhoods.get_data(), targetCapacity, neighborhoods.get_data());
 			ALLOCATOR::deallocate(oldData);
 			Base::set_capacity(targetCapacity);
@@ -145,169 +171,284 @@ namespace DSA {
 		}
 
 	public:
+
+#pragma region Constructors
+
 		using Base::Base;
 
-		HopscotchHashmap() : Base(), neighborhoods() {
-			std::fill_n(neighborhoods.get_data(), neighborhoods.get_capacity(), uint64_t{0});
-		}
+		constexpr HopscotchHashmap() noexcept : Base(), neighborhoods() {}
 
-		HopscotchHashmap(const INDEX initialCapacity)
+		constexpr explicit HopscotchHashmap(const INDEX initialCapacity)
+			noexcept (concepts::NothrowResizableStorage<Base>)
 			requires is_dynamic
 			: Base(initialCapacity), neighborhoods(initialCapacity)
 		{
-			std::fill_n(neighborhoods.get_data(), neighborhoods.get_capacity(), uint64_t{0});
+			neighborhoods.zero();
 		}
 
-		[[nodiscard]] INDEX find_occupied(const T& key) const noexcept {
+#pragma endregion
+
+#pragma region Methods
+
+		[[nodiscard]] constexpr INDEX find(const T& key) const noexcept {
 			const INDEX capacity = Base::get_capacity();
-			if (capacity == 0)
-				return capacity;
-			const INDEX home = Algorithms::hash(key) % capacity;
-			const uint64_t bitmap = neighborhoods.get(home);
+
+			assert(capacity > 0, "'capacity'<=0");
+
+			const INDEX begin = Algorithms::hash(key) % capacity;
+			const INDEX count = limit(capacity);
+			const auto bitmask = neighborhoods.get(begin);
 			const T* const data = Base::get_data();
-			for (INDEX offset = 0; offset < limit(capacity); ++offset) {
-				if ((bitmap & (uint64_t{1} << offset)) == 0)
+
+			const INDEX remaining = capacity - begin;
+			const INDEX firstCount = count < remaining ? count : remaining;
+
+			//const INDEX end = begin + bitmask.index_of_trailing_zero();
+			for (INDEX offset = 0; offset < firstCount; ++offset) {
+				if (bitmask.get(offset) == 0)
 					continue;
-				const INDEX index = wrap(home, offset, capacity);
-				if (Base::tracked.get_bit_at(index) && key == data[index])
+				if (const INDEX index = begin + offset; Base::is_tracking(index) && key == data[index])
 					return index;
 			}
-			return capacity;
-		}
 
-		[[nodiscard]] INDEX find_unoccupied(const T& key) const noexcept {
-			const INDEX capacity = Base::get_capacity();
-			if (capacity == 0)
-				return capacity;
-			const INDEX home = Algorithms::hash(key) % capacity;
-			for (INDEX offset = 0; offset < limit(capacity); ++offset) {
-				const INDEX index = wrap(home, offset, capacity);
-				if (!Base::tracked.get_bit_at(index))
+			for (INDEX offset = firstCount; offset < count; ++offset) {
+				if (bitmask.get(offset) == 0)
+					continue;
+				if (const INDEX index = offset - remaining; Base::is_tracking(index) && key == data[index])
 					return index;
 			}
-			return capacity;
+
+			return invalid_index;
 		}
 
-		INDEX insert(const T& key) {
+		[[nodiscard]] constexpr INDEX find_occupied(const T& key) const noexcept {
 			const INDEX capacity = Base::get_capacity();
-			const INDEX existing = find_occupied(key);
-			if (existing != capacity)
-				return existing;
-			if (capacity == 0)
-				return capacity;
 
-			const INDEX home = Algorithms::hash(key) % capacity;
-			const INDEX index = find_place(Base::get_data(), Base::tracked, neighborhoods.get_data(), capacity, home);
+			assert(capacity > 0, "'capacity'<=0");
+
+			const INDEX begin = Algorithms::hash(key) % capacity;
+			const INDEX count = limit(capacity);
+			const auto bitmask = neighborhoods.get(begin);
+			const T* const data = Base::get_data();
+
+			const INDEX remaining = capacity - begin;
+			const INDEX firstCount = count < remaining ? count : remaining;
+
+			//const INDEX end = begin + bitmask.index_of_trailing_zero();
+			for (INDEX offset = 0; offset < firstCount; ++offset) {
+				if (bitmask.get(offset) == 0)
+					continue;
+				if (const INDEX index = begin + offset; key == data[index])
+					return index;
+			}
+
+			for (INDEX offset = firstCount; offset < count; ++offset) {
+				if (bitmask.get(offset) == 0)
+					continue;
+				if (const INDEX index = offset - remaining; key == data[index])
+					return index;
+			}
+
+			return invalid_index;
+		}
+
+		[[nodiscard]] constexpr INDEX find_unoccupied(const T& key) const noexcept {
+			const INDEX capacity = Base::get_capacity();
+
+			assert(capacity > 0, "'capacity'<=0");
+
+			const INDEX begin = Algorithms::hash(key) % capacity;
+			const int bitIndex = neighborhoods.get(Algorithms::hash(key) % capacity).index_of_trailing_zero();
+			if (bitIndex == Base::bit_count)
+				return invalid_index;
+			return begin + bitIndex;
+		}
+
+		/// @details Use @ref upsert instead if you're unsure if the key already exists in this map.
+		/// @see upsert(const T&)
+		constexpr INDEX insert(const T& key)
+			noexcept (std::is_nothrow_copy_constructible_v<T>)
+		{
+			const INDEX capacity = Base::get_capacity();
+
+			assert(capacity > 0, "'capacity'<=0");
+
+			const INDEX begin = Algorithms::hash(key) % capacity;
+			const INDEX index = find_place(Base::get_data(), Base::tracked, neighborhoods.get_data(), capacity, begin);
 			if (index == capacity)
 				return capacity;
+
 			copy_construct_at(Base::get_data() + index, key);
+			neighborhoods.get(begin) |= uint64_t{1} << distance(begin, index, capacity);
 			Base::tracked.set_bit_at(index);
-			neighborhoods.get(home) |= uint64_t{1} << distance(home, index, capacity);
 			Base::set_size(Base::get_size() + 1);
+
 			return index;
 		}
 
-		INDEX insert(T&& key) {
+		/// @details Use @ref upsert instead if you're unsure if the key already exists in this map.
+		/// @see upsert(T&&)
+		constexpr INDEX insert(T&& key)
+			noexcept (std::is_nothrow_move_constructible_v<T>)
+		{
 			const INDEX capacity = Base::get_capacity();
-			const INDEX existing = find_occupied(key);
-			if (existing != capacity)
-				return existing;
-			if (capacity == 0)
-				return capacity;
 
-			const INDEX home = Algorithms::hash(key) % capacity;
-			const INDEX index = find_place(Base::get_data(), Base::tracked, neighborhoods.get_data(), capacity, home);
+			assert(capacity > 0, "'capacity'<=0");
+
+			const INDEX begin = Algorithms::hash(key) % capacity;
+			const INDEX index = find_place(Base::get_data(), Base::tracked, neighborhoods.get_data(), capacity, begin);
 			if (index == capacity)
 				return capacity;
+
 			move_construct_at(Base::get_data() + index, key);
+			neighborhoods.get(begin) |= uint64_t{1} << distance(begin, index, capacity);
 			Base::tracked.set_bit_at(index);
-			neighborhoods.get(home) |= uint64_t{1} << distance(home, index, capacity);
 			Base::set_size(Base::get_size() + 1);
+
 			return index;
 		}
 
-		INDEX insert_at(const T& key, const INDEX index) {
+		[[nodiscard]] constexpr bool can_insert_at(const INDEX index) const noexcept {
+			return !Base::is_tracking(index);
+		}
+
+		constexpr void insert_at(const T& key, const INDEX index)
+			noexcept (std::is_nothrow_copy_constructible_v<T>)
+		{
 			const INDEX capacity = Base::get_capacity();
-			if (index >= capacity || Base::tracked.get_bit_at(index))
-				return capacity;
-			const INDEX home = Algorithms::hash(key) % capacity;
-			const INDEX offset = distance(home, index, capacity);
+
+			assert(index < capacity, "'index'>='capacity'");
+
+			const INDEX begin = Algorithms::hash(key) % capacity;
+			const INDEX offset = distance(begin, index, capacity);
+			if (offset >= limit(capacity))
+				return invalid_index;
+
+			copy_construct_at(Base::get_data() + index, key);
+			neighborhoods.get(begin) |= uint64_t{1} << offset;
+			Base::tracked.set_bit_at(index);
+			Base::set_size(Base::get_size() + 1);
+		}
+
+		constexpr void insert_at(T&& key, const INDEX index)
+			noexcept (std::is_nothrow_move_constructible_v<T>)
+		{
+			const INDEX capacity = Base::get_capacity();
+
+			assert(index < capacity, "'index'>='capacity'");
+
+			const INDEX begin = Algorithms::hash(key) % capacity;
+			const INDEX offset = distance(begin, index, capacity);
 			if (offset >= limit(capacity))
 				return capacity;
-			copy_construct_at(Base::get_data() + index, key);
+
+			move_construct_at(Base::get_data() + index, key);
+			neighborhoods.get(begin) |= uint64_t{1} << offset;
 			Base::tracked.set_bit_at(index);
-			neighborhoods.get(home) |= uint64_t{1} << offset;
 			Base::set_size(Base::get_size() + 1);
-			return index;
 		}
 
-		void remove(const T& key) noexcept {
+		constexpr void remove(const T& key) noexcept {
 			remove_at(find_occupied(key));
 		}
 
-		void remove_at(const INDEX index) noexcept {
+		[[nodiscard]] constexpr bool can_remove_at(const INDEX index) const noexcept {
+			return Base::is_tracking(index);
+		}
+
+		constexpr void remove_at(const INDEX index) noexcept {
+			assert(index < Base::get_capacity(), "'index'>='capacity'");
+
 			const INDEX capacity = Base::get_capacity();
-			if (index >= capacity || !Base::tracked.get_bit_at(index))
+			if (!Base::tracked.get_bit_at(index))
 				return;
+
 			T* const data = Base::get_data();
-			const INDEX home = Algorithms::hash(data[index]) % capacity;
-			const INDEX offset = distance(home, index, capacity);
-			neighborhoods.get(home) &= ~(uint64_t{1} << offset);
+			const INDEX begin = Algorithms::hash(data[index]) % capacity;
+			const INDEX offset = distance(begin, index, capacity);
+			neighborhoods.get(begin) &= ~(uint64_t{1} << offset);
 			Base::tracked.reset_bit_at(index);
 			if constexpr (!std::is_trivially_destructible_v<T>)
 				destroy_at(data + index);
 			Base::set_size(Base::get_size() - 1);
 		}
 
-		INDEX upsert(const T& key) {
+		constexpr INDEX upsert(const T& key)
+			noexcept (std::is_nothrow_copy_constructible_v<T>)
+		{
 			const INDEX index = find_occupied(key);
-			return index == Base::get_capacity() ? insert(key) : index;
+			return index == Base::get_capacity() ? insert_at(key, index) : index;
 		}
 
-		INDEX upsert(T&& key) {
+		constexpr INDEX upsert(T&& key)
+			noexcept (std::is_nothrow_move_constructible_v<T>)
+		{
 			const INDEX index = find_occupied(key);
-			return index == Base::get_capacity() ? insert(std::move(key)) : index;
+			return index == Base::get_capacity() ? insert_at(std::forward<T>(key), index) : index;
 		}
 
-		void empty() noexcept {
+#pragma region Memory Management
+
+		constexpr void double_capacity()
+			noexcept (concepts::ReallocatableStorage<Base>)
+			requires is_dynamic
+		{
+			const INDEX capacity = Base::get_capacity();
+			grow(capacity == 0 ? 1 : capacity << 1);
+		}
+
+		constexpr void empty() noexcept {
 			Base::empty();
 			std::fill_n(neighborhoods.get_data(), neighborhoods.get_capacity(), uint64_t{0});
 		}
 
-		[[nodiscard]] bool should_grow() const noexcept {
+		[[nodiscard]] constexpr bool should_grow() const noexcept {
 			const INDEX capacity = Base::get_capacity();
 			return capacity == 0 || static_cast<double>(Base::get_size()) / capacity > 0.8;
 		}
 
-		void grow(const INDEX newCapacity) requires is_dynamic {
-			if (newCapacity > Base::get_capacity())
-				helper_resize(newCapacity);
+		constexpr void grow(const INDEX newCapacity)
+			noexcept (concepts::ReallocatableStorage<Base>)
+			requires is_dynamic
+		{
+			helper_resize(newCapacity);
 		}
 
-		void reserve(const INDEX newCapacity) requires is_dynamic {
+		constexpr void reserve(const INDEX newCapacity)
+			noexcept (concepts::ReallocatableStorage<Base>)
+			requires is_dynamic
+		{
 			if (newCapacity > Base::get_capacity())
 				grow(newCapacity);
 		}
 
-		void resize(const INDEX newCapacity) requires is_dynamic {
+		constexpr void resize(const INDEX newCapacity)
+			noexcept (concepts::ReallocatableStorage<Base>)
+			requires is_dynamic
+		{
 			if (newCapacity >= Base::get_capacity())
 				grow(newCapacity);
 			else
 				shrink(newCapacity);
 		}
 
-		void shrink(const INDEX newCapacity) requires is_dynamic {
+		constexpr void shrink(const INDEX newCapacity)
+			noexcept (concepts::ReallocatableStorage<Base>)
+			requires is_dynamic
+		{
 			helper_resize(newCapacity);
 		}
 
-		void double_capacity() requires is_dynamic {
-			const INDEX capacity = Base::get_capacity();
-			grow(capacity == 0 ? 1 : capacity << 1);
-		}
-
-		void shrink_to_fit() requires is_dynamic {
+		constexpr void shrink_to_fit()
+			noexcept (concepts::ReallocatableStorage<Base>)
+			requires is_dynamic
+		{
 			resize(Base::get_size());
 		}
+
+#pragma endregion
+
+#pragma endregion
 
 	};
 

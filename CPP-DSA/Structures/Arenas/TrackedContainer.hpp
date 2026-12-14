@@ -22,18 +22,15 @@ namespace DSA {
 		
 		constexpr static bool is_dynamic = Base::is_dynamic;
 
-		template <concepts::AllocatorConfiguration Configuration>
-		using TRACKED_ALLOCATOR_TEMPLATE = CONTAINER_POLICY::template ALLOCATOR_TEMPLATE<Configuration>;
-
-		using TRACKED = Bitset<DSA::ContainerPolicy<
+		using Tracked = Bitset<ContainerPolicy<
 			std::conditional_t<
 				CONTAINER_POLICY::is_dynamic,
-				HeapStoragePolicy<INDEX, TRACKED_ALLOCATOR_TEMPLATE>,
+				HeapStoragePolicy<INDEX, CONTAINER_POLICY::template ALLOCATOR_TEMPLATE>,
 				InlineStoragePolicy<((Base::maximum_capacity + bit_count - 1) >> bit_shift), INDEX>
 			>
 		>>;
 
-		TRACKED tracked;
+		Tracked tracked;
 
 #pragma endregion
 
@@ -119,11 +116,9 @@ namespace DSA {
 
 #pragma region Constructors & Destructors
 
-		TrackedContainer() noexcept : Base(), tracked() {
-			tracked.zero();
-		}
+		constexpr TrackedContainer() noexcept : Base(), tracked() {}
 
-		TrackedContainer(INDEX initialCapacity)
+		constexpr explicit TrackedContainer(const INDEX initialCapacity)
 			noexcept (concepts::NothrowResizableStorage<Base>)
 			requires (is_dynamic)
 		: Base(initialCapacity), tracked((initialCapacity + Bitmask<>::bit_count - 1) >> Bitmask<>::bit_shift) {
@@ -132,7 +127,7 @@ namespace DSA {
 
 		~TrackedContainer() noexcept = default;
 
-		~TrackedContainer() noexcept
+		constexpr ~TrackedContainer() noexcept
 			requires concepts::Container<Base>
 		{
 			destroy();
@@ -174,43 +169,59 @@ namespace DSA {
 			return tracked.template find_first_bit<true>();
 		}
 
-		[[nodiscard]] constexpr INDEX find_first_tracked_at_or_after(INDEX begin) const noexcept {
+		[[nodiscard]] constexpr INDEX find_first_tracked_after(const INDEX begin) const noexcept {
+			return tracked.template find_first_bit_after<true>(begin);
+		}
+
+		[[nodiscard]] constexpr INDEX find_first_tracked_at_or_after(const INDEX begin) const noexcept {
 			return tracked.template find_first_bit_at_or_after<true>(begin);
-		}
-
-		[[nodiscard]] constexpr INDEX find_last_tracked() const noexcept {
-			return tracked.template find_last_bit<true>();
-		}
-
-		[[nodiscard]] constexpr INDEX find_last_tracked_at_or_before(INDEX end) const noexcept {
-			return tracked.template find_last_bit_at_or_before<true>(end);
 		}
 
 		[[nodiscard]] constexpr INDEX find_first_untracked() const noexcept {
 			return tracked.template find_first_bit<false>();
 		}
 
-		[[nodiscard]] constexpr INDEX find_first_untracked_at_or_after(INDEX begin) const noexcept {
+		[[nodiscard]] constexpr INDEX find_first_untracked_after(const INDEX begin) const noexcept {
+			return tracked.template find_first_bit_after<false>(begin);
+		}
+
+		[[nodiscard]] constexpr INDEX find_first_untracked_at_or_after(const INDEX begin) const noexcept {
 			return tracked.template find_first_bit_at_or_after<false>(begin);
+		}
+
+		[[nodiscard]] constexpr INDEX find_last_tracked() const noexcept {
+			return tracked.template find_last_bit<true>();
+		}
+
+		[[nodiscard]] constexpr INDEX find_last_tracked_before(const INDEX end) const noexcept {
+			return tracked.template find_last_bit_before<true>(end);
+		}
+
+		[[nodiscard]] constexpr INDEX find_last_tracked_at_or_before(const INDEX end) const noexcept {
+			return tracked.template find_last_bit_at_or_before<true>(end);
 		}
 
 		[[nodiscard]] constexpr INDEX find_last_untracked() const noexcept {
 			return tracked.template find_last_bit<false>();
 		}
 
-		[[nodiscard]] constexpr INDEX find_last_untracked_at_or_before(INDEX end) const noexcept {
+		[[nodiscard]] constexpr INDEX find_last_untracked_before(const INDEX end) const noexcept {
+			return tracked.template find_last_bit_before<false>(end);
+		}
+
+		[[nodiscard]] constexpr INDEX find_last_untracked_at_or_before(const INDEX end) const noexcept {
 			return tracked.template find_last_bit_at_or_before<false>(end);
 		}
 
-		[[nodiscard]] constexpr bool is_tracking(INDEX index) const noexcept {
+		[[nodiscard]] constexpr bool is_tracking(const INDEX index) const noexcept {
 			return tracked.get_bit_at(index);
 		}
 
-		constexpr void track(INDEX index) noexcept {
+		constexpr void track(const INDEX index) noexcept {
 			tracked.set_bit_at(index);
 		}
 
-		constexpr void untrack(INDEX index) noexcept {
+		constexpr void untrack(const INDEX index) noexcept {
 			tracked.reset_bit_at(index);
 		}
 
