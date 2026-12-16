@@ -2,6 +2,12 @@
 
 #include "SIMD.hpp"
 
+#include <algorithm>
+#include <iosfwd>
+
+#include "Bitwise.hpp"
+#include "Math.hpp"
+
 template <bool HAS_SSE>
 struct f32x4 {
 
@@ -46,7 +52,7 @@ struct f32x4 {
 			return _mm_add_ss(data, other);
 		else {
 			f32x4 result;
-			std::memcpy(result, other, sizeof(T));
+			std::copy(other.data.begin(), other.data.end(), result.data.begin());
 			result[0] = data[0] + other[0];
 			return result;
 		}
@@ -70,7 +76,7 @@ struct f32x4 {
 			return _mm_div_ss(data, other);
 		else {
 			f32x4 result;
-			std::memcpy(result, other, sizeof(T));
+			std::copy(other.data.begin(), other.data.end(), result.data.begin());
 			result[0] = data[0] / other[0];
 			return result;
 		}
@@ -94,7 +100,7 @@ struct f32x4 {
 			return _mm_mul_ss(data, other);
 		else {
 			f32x4 result;
-			std::memcpy(result, other, sizeof(T));
+			std::copy(other.data.begin(), other.data.end(), result.data.begin());
 			result[0] = data[0] * other[0];
 			return result;
 		}
@@ -118,7 +124,7 @@ struct f32x4 {
 			return _mm_rcp_ss(data);
 		else {
 			f32x4 result;
-			std::memcpy(result, data, sizeof(T));
+			std::copy(data.begin(), data.end(), result.data.begin());
 			result[0] = 1.0 / data[0];
 			return result;
 		}
@@ -147,7 +153,7 @@ struct f32x4 {
 			return _mm_rsqrt_ss(data);
 		else {
 			f32x4 result;
-			std::memcpy(result, data, sizeof(T));
+			std::copy(data.begin(), data.end(), result.data.begin());
 			result[0] = 1.0 / Algorithms::Math::square_root(data[0]);
 			return result;
 		}
@@ -176,7 +182,7 @@ struct f32x4 {
 			return _mm_sqrt_ss(data);
 		else {
 			f32x4 result;
-			std::memcpy(result, data, sizeof(T));
+			std::copy(data.begin(), data.end(), result.data.begin());
 			result[0] = Algorithms::Math::square_root(data[0]);
 			return result;
 		}
@@ -200,7 +206,7 @@ struct f32x4 {
 			return _mm_sub_ss(data, other);
 		else {
 			f32x4 result;
-			std::memcpy(result, other, sizeof(T));
+			std::copy(other.data.begin(), other.data.end(), result.data.begin());
 			result[0] = data[0] - other[0];
 			return result;
 		}
@@ -874,7 +880,7 @@ struct f32x4 {
 		if constexpr (has_sse)
 			_mm_store_ps(destination, data);
 		else
-			std::memcpy(destination, data, sizeof(data));
+			std::copy(data.begin(), data.end(), destination);
 	}
 
 	/// <summary>
@@ -922,7 +928,7 @@ struct f32x4 {
 		if constexpr (has_sse)
 			_mm_storeu_ps(destination, data);
 		else
-			std::memcpy(destination, data, sizeof(data));
+			std::copy(data.begin(), data.end(), destination);
 	}
 
 	/// <summary>

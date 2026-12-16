@@ -18,6 +18,7 @@ namespace DSA {
 
 	}
 
+	/// @brief Stores a key and an optional mapped value in one object.
 	template <typename KEY_, typename VALUE_>
 	struct KeyValuePair {
 
@@ -35,8 +36,18 @@ namespace DSA {
 
 #pragma endregion
 
-		explicit constexpr KeyValuePair(KEY newKey) : key(newKey) {}
-		constexpr KeyValuePair(KEY newKey, VALUE newValue) : key(newKey), value(newValue) {}
+#pragma region Constructors
+
+		constexpr explicit KeyValuePair(const KEY& newKey) noexcept(std::is_nothrow_copy_constructible_v<KEY>) : key(newKey) {}
+		constexpr explicit KeyValuePair(KEY&& newKey) noexcept(std::is_nothrow_move_constructible_v<KEY>) : key(std::move(newKey)) {}
+		constexpr KeyValuePair(const KEY& newKey, const VALUE& newValue)
+			noexcept (std::is_nothrow_copy_constructible_v<KEY> && std::is_nothrow_copy_constructible_v<VALUE>)
+			: key(newKey), value(newValue) {}
+		constexpr KeyValuePair(KEY&& newKey, VALUE&& newValue)
+			noexcept (std::is_nothrow_move_constructible_v<KEY> && std::is_nothrow_move_constructible_v<VALUE>)
+			: key(std::move(newKey)), value(std::move(newValue)) {}
+
+#pragma endregion
 
 #pragma region Methods
 
@@ -64,7 +75,12 @@ namespace DSA {
 
 #pragma endregion
 
-		explicit constexpr KeyValuePair(KEY newKey) : key(newKey) {}
+#pragma region Constructors
+
+		constexpr explicit KeyValuePair(const KEY& newKey) noexcept(std::is_nothrow_copy_constructible_v<KEY>) : key(newKey) {}
+		constexpr explicit KeyValuePair(KEY&& newKey) noexcept(std::is_nothrow_move_constructible_v<KEY>) : key(std::move(newKey)) {}
+
+#pragma endregion
 
 #pragma region Methods
 

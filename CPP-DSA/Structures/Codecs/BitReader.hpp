@@ -2,11 +2,13 @@
 
 #include "../Lists/Stack.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <span>
 
 namespace DSA {
 
+    /// @brief Reads variable-width values from a byte span using a little-endian bit buffer.
     class BitReader {
     protected:
 
@@ -19,7 +21,7 @@ namespace DSA {
 
 #pragma endregion
 
-        void refill_slow() noexcept {
+        constexpr void refill_slow() noexcept {
             while (bit_count <= 56 && data < end) {
                 bit_buffer |= static_cast<uint64_t>(std::to_integer<uint8_t>(*data++)) << bit_count;
                 bit_count += 8;
@@ -30,7 +32,7 @@ namespace DSA {
 
 #pragma region Constructors
 
-        explicit BitReader(const std::span<const std::byte> source) noexcept
+        constexpr explicit BitReader(const std::span<const std::byte> source) noexcept
             : data(source.data()), end(source.data() + source.size()) {}
 
 #pragma endregion
@@ -47,7 +49,7 @@ namespace DSA {
 
         // Consumes `count` bits after peeking
         constexpr void consume(const uint32_t count) noexcept {
-            assert(count <= bit_count, "'count'>'bit_count'!");
+            require(count <= bit_count);
             bit_buffer >>= count;
             bit_count -= count;
         }
@@ -56,7 +58,7 @@ namespace DSA {
         constexpr void refill() noexcept {
             if (end - data >= 8) [[likely]] {
                 uint64_t chunk = 0;
-                std::memcpy(&chunk, data, sizeof(chunk));
+                std::copy_n(data, sizeof(chunk), reinterpret_cast<std::byte*>(&chunk));
                 if constexpr (std::endian::native == std::endian::big)
                     chunk = std::byteswap(chunk);
                 bit_buffer |= chunk << bit_count;
@@ -67,8 +69,8 @@ namespace DSA {
         }
 
         // Returns the next `count` bits without advancing the stream (1 <= count <= 56)
-        // assert(count > 0 && count <= 56 && count <= bit_count_);
         [[nodiscard]] constexpr uint64_t peek(const uint32_t count) const noexcept {
+            require(count > 0 && count <= 56 && count <= bit_count);
             return bit_buffer & ((1ULL << count) - 1);
         }
 

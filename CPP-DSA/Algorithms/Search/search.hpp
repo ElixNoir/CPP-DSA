@@ -1,8 +1,7 @@
 #pragma once
 
-#include <bit>
+#include <algorithm>
 #include <cstdint>
-#include <cstring>
 #include <immintrin.h>
 
 #include "Miscellaneous/SIMD.hpp"
@@ -17,12 +16,16 @@ namespace Algorithms {
 
     [[nodiscard]] constexpr bool has_zero(const char* begin, const char* const end) noexcept {
         constexpr auto chunkSize = sizeof(uintmax_t);
-        for (; begin != end; begin += chunkSize) {
-            uintmax_t chunk;
-            std::copy_n(begin, chunkSize, &chunk);
+        const char* const chunkEnd = end - ((end - begin) % chunkSize);
+        for (; begin != chunkEnd; begin += chunkSize) {
+            uintmax_t chunk{};
+            std::copy_n(begin, chunkSize, reinterpret_cast<char*>(&chunk));
             if (has_zero(chunk))
                 return true;
         }
+        for (; begin != end; ++begin)
+            if (*begin == '\0')
+                return true;
         return false;
     }
 

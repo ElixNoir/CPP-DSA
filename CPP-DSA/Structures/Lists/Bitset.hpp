@@ -8,6 +8,7 @@
 
 namespace DSA {
 
+	/// @brief Stores and searches a packed sequence of bits using a container storage policy.
 	template <concepts::ContainerPolicy CONTAINER_POLICY, std::unsigned_integral T_ = uintmax_t>
 	class Bitset : public CONTAINER_POLICY::template STRUCTURE<Bitmask<T_>> {
 	public:
@@ -35,16 +36,24 @@ namespace DSA {
 
 #pragma region Getters
 
-		constexpr T& get_bitmask_from_bitIndex(const BitIndex bitIndex) noexcept {
-			return Base::get(bitIndex >> bit_shift);
+		[[nodiscard]] constexpr T& get_bitmask_from_bitIndex(const BitIndex bitIndex) noexcept {
+			return Base::get(index_from_bitIndex());
 		}
 
-		constexpr const T& get_bitmask_from_bitIndex(const BitIndex bitIndex) const noexcept {
-			return Base::get(bitIndex >> bit_shift);
+		[[nodiscard]] constexpr const T& get_bitmask_from_bitIndex(const BitIndex bitIndex) const noexcept {
+			return Base::get(index_from_bitIndex());
 		}
 
-		constexpr T_ get_bit_at(const BitIndex bitIndex) const noexcept {
+		[[nodiscard]] constexpr T_ get_bit_at(const BitIndex bitIndex) const noexcept {
 			return get_bitmask_from_bitIndex(bitIndex).get(bitIndex & (bit_count - 1));
+		}
+
+		[[nodiscard]] constexpr static BitIndex bitIndex_from_index(const INDEX index) noexcept {
+			return index << bit_shift;
+		}
+
+		[[nodiscard]] constexpr static INDEX index_from_bitIndex(const BitIndex bitIndex) noexcept {
+			return bitIndex >> bit_shift;
 		}
 
 #pragma endregion
@@ -53,12 +62,11 @@ namespace DSA {
 
 		template <Direction DIRECTION = Direction::Forward, bool ONES>
 		[[nodiscard]] constexpr BitIndex find_bit(const INDEX begin = 0) const noexcept {
-			const INDEX capacity = Base::get_capacity();
-			return find_bit<DIRECTION, ONES>(begin, capacity);
+			return find_bit<DIRECTION, ONES>(begin, Base::get_capacity());
 		}
 
 		template <Direction DIRECTION = Direction::Forward, bool ONES>
-		[[nodiscard]] constexpr BitIndex find_bit(INDEX begin, const INDEX end) const noexcept {
+		[[nodiscard]] constexpr BitIndex find_bit(INDEX begin, INDEX end) const noexcept {
 			int bitOffset;
 			if constexpr (DIRECTION == Direction::Forward) {
 				while (begin < end) {
@@ -80,29 +88,29 @@ namespace DSA {
 					else
 						bitOffset = mask.index_of_leading_zero();
 					if (bitOffset != 0)
-						return (end << bit_shift) + bitOffset;
+						return (end << bit_shift) + bitOffset - 1;
 				}
 			}
 
-			return end;
+			return end << bit_shift;
 		}
 
 		template <bool ONES>
 		[[nodiscard]] constexpr BitIndex find_first_bit() const noexcept {
-			const INDEX capacity = Base::get_capacity();
-			return find_first_bit_at_or_after<ONES>(0, capacity);
+			return find_first_bit_at_or_after<ONES>(0, Base::get_capacity());
 		}
 
 		template <bool ONES>
 		[[nodiscard]] constexpr BitIndex find_first_bit_at_or_after(const BitIndex bitBegin) const noexcept {
-			const INDEX capacity = Base::get_capacity();
-			return find_first_bit_at_or_after<ONES>(bitBegin, capacity);
+			return find_first_bit_at_or_after<ONES>(bitBegin, Base::get_capacity());
 		}
 
 		template <bool ONES>
 		[[nodiscard]] constexpr BitIndex find_first_bit_at_or_after(const BitIndex bitBegin, const INDEX end) const noexcept {
-			const T_ initialOffset = bitBegin & (bit_count - 1);
+			require(bitBegin < (static_cast<BitIndex>(end) << bit_shift));
+
 			const INDEX begin = bitBegin >> bit_shift;
+			const T_ initialOffset = bitBegin & (bit_count - 1);
 			const T& bitmask = Base::get(begin);
 			int bitOffset;
 			if constexpr (ONES)
@@ -117,31 +125,41 @@ namespace DSA {
 		}
 
 		template <bool ONES>
+		[[nodiscard]] constexpr BitIndex find_first_bit_after(const BitIndex bitBegin) const noexcept {
+			return find_first_bit_at_or_after<ONES>(bitBegin + 1);
+		}
+
+		template <bool ONES>
 		[[nodiscard]] constexpr BitIndex find_last_bit() const noexcept {
-			const INDEX capacity = Base::get_capacity();
-			return find_bit<Direction::Backward, ONES>(0, capacity);
+			return find_bit<Direction::Backward, ONES>(0, Base::get_capacity());
 		}
 
 		template <bool ONES>
 		[[nodiscard]] constexpr BitIndex find_last_bit_at_or_before(const BitIndex bitEnd) const noexcept {
-			const INDEX capacity = Base::get_capacity();
 			return find_last_bit_at_or_before<ONES>(0, bitEnd);
 		}
 
 		template <bool ONES>
 		[[nodiscard]] constexpr BitIndex find_last_bit_at_or_before(const INDEX begin, const BitIndex bitEnd) const noexcept {
-			const T_ initialOffset = bitEnd & (bit_count - 1);
+			require(bitEnd < (static_cast<BitIndex>(Base::get_capacity()) << bit_shift));
+
 			const INDEX end = bitEnd >> bit_shift;
+			const T_ initialOffset = bitEnd & (bit_count - 1);
 			const T& bitmask = Base::get(end);
 			int bitOffset;
 			if constexpr (ONES)
 				bitOffset = bitmask.index_of_leading_one_at_or_after(initialOffset);
 			else
 				bitOffset = bitmask.index_of_leading_zero_at_or_after(initialOffset);
-			if (bitOffset != bit_count)
-				return (end << bit_shift) + bitOffset;
+			if (bitOffset != 0)
+				return (end << bit_shift) + bitOffset - 1;
 
 			return find_bit<Direction::Backward, ONES>(begin, end);
+		}
+
+		template <bool ONES>
+		[[nodiscard]] constexpr BitIndex find_last_bit_before(const BitIndex bitEnd) const noexcept {
+			return find_last_bit_at_or_before<ONES>(bitEnd - 1);
 		}
 
 #pragma endregion
@@ -179,22 +197,30 @@ namespace DSA {
 
 		protected:
 
-			#pragma region Properties
+#pragma region Properties
 
 			const MASK* address = nullptr;
 			INDEX mask = 0;
-			INDEX bit = MASK::bit_count;
+			INDEX bit = 0;
 			INDEX maskCount = 0;
 
-			#pragma endregion
+#pragma endregion
 
-			#pragma region Methods
+#pragma region Methods
 
-			constexpr void seek() {
+			constexpr void seek() noexcept {
 				while (mask < maskCount) {
-					const int found = ONES ?
-						address[mask].index_of_trailing_one(static_cast<int>(bit))
-						: address[mask].index_of_trailing_zero(static_cast<int>(bit));
+					if (bit >= MASK::bit_count) {
+						++mask;
+						bit = 0;
+						continue;
+					}
+
+					int found;
+					if constexpr (ONES)
+						found = address[mask].index_of_trailing_one_at_or_after(bit);
+					else
+						found = address[mask].index_of_trailing_zero_at_or_after(bit);
 
 					if (found != MASK::bit_count) {
 						bit = static_cast<INDEX>(found);
@@ -210,11 +236,11 @@ namespace DSA {
 				bit = MASK::bit_count;
 			}
 
-			#pragma endregion
+#pragma endregion
 
 		public:
 
-			#pragma region Constructors & Destructors
+#pragma region Constructors & Destructors
 
 			constexpr BitsetIterator() = default;
 
@@ -222,40 +248,40 @@ namespace DSA {
 				const MASK* address,
 				INDEX maskCount,
 				const bool end
-			) :
+			) noexcept :
 				address(address),
 				maskCount(maskCount)
 			{
 				if (!end) {
 					seek();
-					bit = 0;
 				} else {
 					mask = maskCount;
 					bit = MASK::bit_count;
 				}
 			}
 
-			#pragma endregion
+#pragma endregion
 
 			#pragma region Operators
 
-			constexpr INDEX operator*() const noexcept {
+			[[nodiscard]] constexpr INDEX operator*() const noexcept {
 				return mask * MASK::bit_count + bit;
 			}
 
-			constexpr BitsetIterator& operator++() {
+			constexpr BitsetIterator& operator++() noexcept {
+				require(mask < maskCount);
 				++bit;
 				seek();
 				return *this;
 			}
 
-			constexpr BitsetIterator operator++(int) {
+			constexpr BitsetIterator operator++(int) noexcept {
 				auto copy = *this;
 				++*this;
 				return copy;
 			}
 
-			constexpr bool operator==(
+			[[nodiscard]] constexpr bool operator==(
 				const BitsetIterator& other
 				) const noexcept {
 				return address == other.address
@@ -263,7 +289,7 @@ namespace DSA {
 					&& bit == other.bit;
 			}
 
-			constexpr bool operator!=(
+			[[nodiscard]] constexpr bool operator!=(
 				const BitsetIterator& other
 				) const noexcept {
 				return !(*this == other);
@@ -274,18 +300,18 @@ namespace DSA {
 		};
 
 		template <bool ONES>
-		constexpr auto begin() const noexcept {
+		[[nodiscard]] constexpr auto begin() const noexcept {
 			const INDEX capacity = Base::get_capacity();
 			return BitsetIterator<INDEX, ONES, T_>(Base::get_data(), capacity, false);
 		}
 
 		template <bool ONES>
-		constexpr auto end() const noexcept {
+		[[nodiscard]] constexpr auto end() const noexcept {
 			const INDEX capacity = Base::get_capacity();
 			return BitsetIterator<INDEX, ONES, T_>(Base::get_data(), capacity, true);
 		}
 
-		constexpr auto ones() const noexcept {
+		[[nodiscard]] constexpr auto ones() const noexcept {
 			struct Proxy {
 				const Bitset* self;
 
@@ -295,7 +321,7 @@ namespace DSA {
 			return Proxy{ this };
 		}
 
-		constexpr auto zeros() const noexcept {
+		[[nodiscard]] constexpr auto zeros() const noexcept {
 			struct Proxy {
 				const Bitset* self;
 
@@ -306,6 +332,42 @@ namespace DSA {
 		}
 
 #pragma endregion
+
+		[[nodiscard]] static bool run_tests()
+			requires requires { { T{ T_{} } } -> std::same_as<T>; }
+		{
+			Bitset bitset(2, T{ T_{} });
+			constexpr BitIndex first = 2;
+			constexpr BitIndex second = bit_count + 3;
+			bitset.set_bit_at(first);
+			bitset.set_bit_at(second);
+			if (bitset.get_bit_at(first) == 0 || bitset.get_bit_at(second) == 0
+				|| bitset.find_first_bit<true>() != first
+				|| bitset.find_last_bit<true>() != second
+				|| bitset.find_first_bit_at_or_after<true>(first + 1) != second
+				|| bitset.find_last_bit_at_or_before<true>(second) != second)
+				return false;
+
+			INDEX oneCount = 0;
+			for ([[maybe_unused]] const INDEX bit : bitset.ones())
+				++oneCount;
+			if (oneCount != 2)
+				return false;
+
+			bitset.reset_bit_at(first);
+			bitset.get_bitmask_from_bitIndex(second).flip(3);
+			if (bitset.get_bit_at(first) != 0 || bitset.get_bit_at(second) != 0)
+				return false;
+
+			if constexpr (Base::is_dynamic) {
+				bitset.reserve(4);
+				bitset.resize(3);
+				bitset.shrink(2);
+				if (bitset.get_capacity() != 2)
+					return false;
+			}
+			return true;
+		}
 
 #pragma endregion
 

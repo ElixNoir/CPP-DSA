@@ -5,6 +5,7 @@
 #include "../Miscellaneous/StandardAllocator.hpp"
 #include "../DSA.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <utility>
 
@@ -79,12 +80,191 @@ namespace DSA {
 		template <typename T>
 		concept ReallocatableStorage = DynamicStorage<T>
 			&& ReallocatableAllocator<typename T::ALLOCATOR>
-			&& std::is_trivially_move_constructible_v<T>;
+			&& std::is_trivially_move_constructible_v<typename T::T>;
 
 	}
 
+	template <typename DERIVED, typename T, std::unsigned_integral INDEX>
+	struct StorageOperations {
+
+#pragma region Methods
+
+#pragma region Getters
+
+		[[nodiscard]] constexpr T* get_data() noexcept {
+			return reinterpret_cast<T*>(get_raw_data());
+		}
+
+		[[nodiscard]] constexpr const T* get_data() const noexcept {
+			return reinterpret_cast<const T*>(get_raw_data());
+		}
+
+		[[nodiscard]] constexpr std::byte* get_raw_data() noexcept {
+			return static_cast<DERIVED*>(this)->data;
+		}
+
+		[[nodiscard]] constexpr const std::byte* get_raw_data() const noexcept {
+			return static_cast<DERIVED*>(this)->data;
+		}
+
+		[[nodiscard]] constexpr T& get(const INDEX index) noexcept {
+			return get_data()[index];
+		}
+
+		[[nodiscard]] constexpr const T& get(const INDEX index) const noexcept {
+			return get_data()[index];
+		}
+
+#pragma endregion
+
+#pragma region Setters
+
+		template <concepts::InputIterator<T> ITERATOR>
+		constexpr void assign_range(ITERATOR begin, const size_t count)
+		noexcept (is_move_iterator_v<ITERATOR>
+			? noexcept(move_assign_range(begin, count))
+			: noexcept(copy_assign_range(begin, count)))
+		{
+			if constexpr (is_move_iterator_v<ITERATOR>)
+				move_assign_range(begin, count);
+			else
+				copy_assign_range(begin, count);
+		}
+
+		template <concepts::InputIterator<T> ITERATOR>
+		constexpr void construct_range(ITERATOR begin, const size_t count)
+		noexcept (is_move_iterator_v<ITERATOR>
+			? noexcept(move_construct_range(begin, count))
+			: noexcept(copy_construct_range(begin, count)))
+		{
+			if constexpr (is_move_iterator_v<ITERATOR>)
+				move_construct_range(begin, count);
+			else
+				copy_construct_range(begin, count);
+		}
+
+		template <std::input_iterator INPUT_ITERATOR>
+		constexpr void copy_assign_range(INPUT_ITERATOR begin, const INDEX count)
+			noexcept (noexcept(std::copy_n(begin, count, get_data()))) {
+			std::copy_n(begin, count, get_data());
+		}
+
+		template <std::input_iterator INPUT_ITERATOR>
+		constexpr void copy_assign_range(INPUT_ITERATOR begin, INPUT_ITERATOR end)
+			noexcept (noexcept(std::copy(begin, end, get_data()))) {
+			std::copy(begin, end, get_data());
+		}
+
+		template <std::input_iterator INPUT_ITERATOR>
+		constexpr void copy_construct_range(INPUT_ITERATOR begin, const INDEX count)
+			noexcept (noexcept(std::uninitialized_copy_n(begin, count, get_data()))) {
+			std::uninitialized_copy_n(begin, count, get_data());
+		}
+
+		template <std::input_iterator INPUT_ITERATOR>
+		constexpr void copy_construct_range(INPUT_ITERATOR begin, INPUT_ITERATOR end)
+			noexcept (noexcept(std::uninitialized_copy(begin, end, get_data()))) {
+			std::uninitialized_copy(begin, end, get_data());
+		}
+
+		template <std::input_iterator INPUT_ITERATOR>
+		constexpr void move_assign_range(INPUT_ITERATOR begin, const INDEX count)
+			noexcept (noexcept(std::move(begin, count, get_data()))) {
+			std::copy_n(std::make_move_iterator(begin), count, get_data());
+		}
+
+		template <std::input_iterator INPUT_ITERATOR>
+		constexpr void move_assign_range(INPUT_ITERATOR begin, INPUT_ITERATOR end)
+			noexcept (noexcept(std::move(begin, end, get_data()))) {
+			std::move(begin, end, get_data());
+		}
+
+		template <std::input_iterator INPUT_ITERATOR>
+		constexpr void move_construct_range(INPUT_ITERATOR begin, const INDEX count)
+			noexcept (noexcept(std::uninitialized_move_n(begin, count, get_data()))) {
+			std::uninitialized_move_n(begin, count, get_data());
+		}
+
+		template <std::input_iterator INPUT_ITERATOR>
+		constexpr void move_construct_range(INPUT_ITERATOR begin, INPUT_ITERATOR end)
+			noexcept (noexcept(std::uninitialized_move(begin, end, get_data()))) {
+			std::uninitialized_move(begin, end, get_data());
+		}
+
+		constexpr void fill_assign(const T &value, const INDEX count)
+			noexcept (std::is_nothrow_copy_assignable_v<T>) {
+			std::fill_n(get_data(), count, value);
+		}
+
+		constexpr void fill_assign(const T &value, const INDEX count, const INDEX begin)
+			noexcept (std::is_nothrow_copy_assignable_v<T>) {
+			std::fill_n(get_data() + begin, count, value);
+		}
+
+		constexpr void fill_construct(const T &value, const INDEX count)
+			noexcept (std::is_nothrow_copy_constructible_v<T>) {
+			std::uninitialized_fill_n(get_data(), count, value);
+		}
+
+		constexpr void fill_construct(const T &value, const INDEX count, const INDEX begin)
+			noexcept (std::is_nothrow_copy_constructible_v<T>) {
+			std::uninitialized_fill_n(get_data() + begin, count, value);
+		}
+
+		constexpr void one(const INDEX count) noexcept {
+			std::memset(get_raw_data(), 0xFF, count * sizeof(T));
+		}
+
+		constexpr void one(const INDEX count, const INDEX begin) noexcept {
+			std::memset(get_raw_data() + begin, 0xFF, count * sizeof(T));
+		}
+
+		constexpr void one_raw(const size_t count) noexcept {
+			std::memset(get_raw_data(), 0xFF, count);
+		}
+
+		constexpr void one_raw(const size_t count, const INDEX begin) noexcept {
+			std::memset(get_raw_data() + begin, 0xFF, count);
+		}
+
+		constexpr void zero(const INDEX count) noexcept {
+			std::memset(get_raw_data(), 0, count * sizeof(T));
+		}
+
+		constexpr void zero(const INDEX count, const INDEX begin) noexcept {
+			std::memset(get_raw_data() + begin, 0, count * sizeof(T));
+		}
+
+		constexpr void zero_raw(const size_t count) noexcept {
+			std::memset(get_raw_data(), 0, count);
+		}
+
+		constexpr void zero_raw(const size_t count, const INDEX begin) noexcept {
+			std::memset(get_raw_data() + begin, 0, count);
+		}
+
+#pragma endregion
+
+#pragma region Operators
+
+		[[nodiscard]] constexpr T& operator[](const INDEX index) noexcept {
+			return get_data()[index];
+		}
+
+		[[nodiscard]] constexpr const T& operator[](const INDEX index) const noexcept {
+			return get_data()[index];
+		}
+
+#pragma endregion
+
+#pragma endregion
+
+	};
+
 	template <std::unsigned_integral INDEX_ = uint32_t, template <typename> typename ALLOCATOR_TEMPLATE_ = StandardAllocator>
 	struct HeapStoragePolicy {
+
+#pragma region Definitions
 
 		using INDEX = INDEX_;
 
@@ -102,13 +282,18 @@ namespace DSA {
 		constexpr static INDEX invalid_index = std::numeric_limits<INDEX>::max();
 		constexpr static INDEX maximum_capacity = std::numeric_limits<INDEX>::max();
 
+#pragma endregion
+
 		template <typename T_>
-		class STRUCTURE {
+		class STRUCTURE : public StorageOperations<STRUCTURE<T_>, T_, INDEX> {
 		public:
+
+#pragma region Definitions
 
 			using T = T_;
 			using ALLOCATOR = ALLOCATOR<T>;
 			using INDEX = INDEX_;
+			using Base = StorageOperations<STRUCTURE, T_, INDEX>;
 
 			using Self = STRUCTURE;
 
@@ -116,9 +301,15 @@ namespace DSA {
 			constexpr static INDEX invalid_index = HeapStoragePolicy::invalid_index;
 			constexpr static INDEX maximum_capacity = HeapStoragePolicy::maximum_capacity;
 
+#pragma endregion
+
 		protected:
 
+#pragma region Properties
+
 			std::byte* data = nullptr;
+
+#pragma endregion
 
 		public:
 
@@ -127,57 +318,45 @@ namespace DSA {
 			STRUCTURE() noexcept = default;
 
 			constexpr explicit STRUCTURE(const INDEX initialCapacity)
-				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
-			{
-				assert(initialCapacity > 0, "'initialCapacity'<=0");
-
+			noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>) {
+				require(initialCapacity > 0);
 				set_data(ALLOCATOR::allocate(initialCapacity));
 			}
 
 			constexpr STRUCTURE(const INDEX initialCapacity, const T& initialValue)
-				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>) : STRUCTURE(initialCapacity)
-			{
-				fill(initialValue, initialCapacity);
+			noexcept (noexcept(STRUCTURE(initialCapacity))
+				&& noexcept(Base::fill_construct(initialValue, initialCapacity)))
+			: STRUCTURE(initialCapacity) {
+				Base::fill_construct(initialValue, initialCapacity);
 			}
 
 			template <concepts::InputIterator<T> ITERATOR>
 			constexpr STRUCTURE(ITERATOR begin, const size_t count)
-				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>) : STRUCTURE(count)
-			{
-				T* const selfData = get_data();
-				for (INDEX index = 0; index < count; ++index, ++begin) {
-					if constexpr (is_move_iterator_v<ITERATOR>)
-						move_construct_at(selfData + index, *begin);
-					else
-						copy_construct_at(selfData + index, *begin);
-				}
+			noexcept (noexcept(STRUCTURE(count)) && noexcept(Base::construct_range(begin, count)))
+			: STRUCTURE(count) {
+				Base::construct_range(begin, count);
 			}
 
 			template <concepts::InputIterator<T> ITERATOR>
 			constexpr STRUCTURE(ITERATOR begin, const ITERATOR end)
-			noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>) : STRUCTURE(begin, std::distance(begin, end)) {}
+			noexcept (noexcept(std::distance(begin, end))
+				&& noexcept(STRUCTURE(begin, std::distance(begin, end))))
+			: STRUCTURE(begin, std::distance(begin, end)) {}
 
 			constexpr STRUCTURE(std::initializer_list<T> initializerList)
-				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>) : STRUCTURE(initializerList.size())
-			{
-				if constexpr (std::is_trivially_copyable_v<T>)
-					std::memcpy(get_data(), initializerList.data(), initializerList.size() * sizeof(T));
-				else {
-					set_data(ALLOCATOR::allocate(initializerList.size()));
-					T* cursor = get_data();
-					for (auto& value : initializerList)
-						*(cursor++) = std::move(value);
-				}
+			noexcept (noexcept(STRUCTURE(initializerList.size()))
+				&& noexcept(Base::copy_construct_range(initializerList.begin(), initializerList.end())))
+			: STRUCTURE(initializerList.size()) {
+				Base::copy_construct_range(initializerList.begin(), initializerList.end());
 			}
 
 			STRUCTURE(const STRUCTURE&) = delete;
 
 			constexpr STRUCTURE(const STRUCTURE& other, const INDEX capacity)
-				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
-				requires std::is_trivial_v<T>
-			{
-				set_data(ALLOCATOR::allocate(capacity));
-				std::memcpy(get_data(), other.get_data(), capacity);
+			noexcept (noexcept(STRUCTURE(capacity))
+				&& noexcept(Base::copy_construct_range(other.get_data(), capacity)))
+			: STRUCTURE(capacity) {
+				Base::copy_construct_range(other.get_data(), capacity);
 			}
 
 #pragma endregion
@@ -185,52 +364,23 @@ namespace DSA {
 #pragma region Destructors
 
 			constexpr ~STRUCTURE() noexcept {
-				assert(get_data() != nullptr, "'data'==nullptr");
-				ALLOCATOR::deallocate(get_data());
+				ALLOCATOR::deallocate(Base::get_data());
 			}
+
+#pragma endregion
+
+#pragma region Assignment
+
+			STRUCTURE& operator=(const STRUCTURE&) = delete;
 
 #pragma endregion
 
 #pragma region Methods
 
-#pragma region Getters
+#pragma region Checks
 
-			[[nodiscard]] constexpr T* get_data() noexcept {
-				return reinterpret_cast<T*>(data);
-			}
-
-			[[nodiscard]] constexpr const T* get_data() const noexcept {
-				return reinterpret_cast<const T*>(data);
-			}
-
-			[[nodiscard]] constexpr std::byte* get_raw_data() noexcept {
-				return data;
-			}
-
-			[[nodiscard]] constexpr const std::byte* get_raw_data() const noexcept {
-				return data;
-			}
-
-			[[nodiscard]] constexpr T& get(INDEX index) noexcept {
-				return get_data()[index];
-			}
-
-			[[nodiscard]] constexpr const T& get(INDEX index) const noexcept {
-				return get_data()[index];
-			}
-			
-#pragma endregion
-
-#pragma region Operators
-
-			STRUCTURE& operator=(const STRUCTURE&) = delete;
-
-			[[nodiscard]] constexpr T& operator[](INDEX index) noexcept {
-				return get_data()[index];
-			}
-
-			[[nodiscard]] constexpr const T& operator[](INDEX index) const noexcept {
-				return get_data()[index];
+			[[nodiscard]] constexpr bool has_data() const noexcept {
+				return Base::get_data() != nullptr;
 			}
 
 #pragma endregion
@@ -242,41 +392,8 @@ namespace DSA {
 			}
 
 			constexpr void set_data(T* const newData) noexcept
-				requires (!std::same_as<std::remove_cv_t<T>, std::byte>)
-			{
+			requires (!std::same_as<std::remove_cv_t<T>, std::byte>) {
 				data = reinterpret_cast<std::byte*>(const_cast<std::remove_cv_t<T>*>(newData));
-			}
-
-			constexpr void fill(const T& value, const INDEX count) noexcept {
-				std::fill_n(get_data(), count, value);
-			}
-
-			constexpr void fill(const T& value, const INDEX count, const INDEX begin) noexcept {
-				std::fill_n(get_data() + begin, count, value);
-			}
-
-			constexpr void one(const INDEX count, const INDEX begin) noexcept {
-				std::memset(get_raw_data() + begin, 0xFF, count * sizeof(T));
-			}
-
-			constexpr void one_raw(const size_t count) noexcept {
-				std::memset(get_raw_data(), 0xFF, count);
-			}
-
-			constexpr void one_raw(const size_t count, const INDEX begin) noexcept {
-				std::memset(get_raw_data() + begin, 0xFF, count);
-			}
-
-			constexpr void zero(const INDEX count, const INDEX begin) noexcept {
-				std::memset(get_raw_data() + begin, 0, count * sizeof(T));
-			}
-
-			constexpr void zero_raw(const size_t count) noexcept {
-				std::memset(get_raw_data(), 0, count);
-			}
-
-			constexpr void zero_raw(const size_t count, const INDEX begin) noexcept {
-				std::memset(get_raw_data() + begin, 0, count);
 			}
 
 #pragma endregion
@@ -289,6 +406,8 @@ namespace DSA {
 
 	template <size_t CAPACITY, std::unsigned_integral INDEX_ = smallest_uint_t<CAPACITY>>
 	struct InlineStoragePolicy {
+
+#pragma region Definitions
 
 		using INDEX = INDEX_;
 
@@ -304,23 +423,34 @@ namespace DSA {
 		constexpr static INDEX invalid_index = std::numeric_limits<INDEX>::max();
 		constexpr static INDEX maximum_capacity = CAPACITY;
 
+#pragma endregion
+
 		template <typename T_, size_t ALIGNMENT = alignof(T_)>
-		class STRUCTURE {
+		class STRUCTURE : public StorageOperations<STRUCTURE<T_, ALIGNMENT>, T_, INDEX> {
 		public:
+
+#pragma region Definitions
 
 			using ALLOCATOR = void;
 			using INDEX = INDEX_;
 			using T = T_;
+			using Base = StorageOperations<STRUCTURE, T_, INDEX>;
 
-			using Self = STRUCTURE<T>;
+			using Self = STRUCTURE;
 
 			constexpr static bool is_dynamic = InlineStoragePolicy::is_dynamic;
 			constexpr static INDEX invalid_index = InlineStoragePolicy::invalid_index;
 			constexpr static INDEX maximum_capacity = InlineStoragePolicy::maximum_capacity;
 
+#pragma endregion
+
 		protected:
 
+#pragma region Properties
+
 			alignas(ALIGNMENT) std::byte data[CAPACITY * sizeof(T)];
+
+#pragma endregion
 
 		public:
 
@@ -328,36 +458,35 @@ namespace DSA {
 
 			STRUCTURE() noexcept = default;
 
-			constexpr explicit STRUCTURE(const INDEX) noexcept {}
+			constexpr explicit STRUCTURE(const INDEX initialCapacity) noexcept {
+				require(initialCapacity <= CAPACITY);
+			}
 
-			constexpr STRUCTURE(const INDEX initialCapacity, const T& initialValue) noexcept {
-				fill(initialValue, initialCapacity);
+			constexpr STRUCTURE(const INDEX initialCapacity, const T& initialValue)
+			noexcept (noexcept(STRUCTURE(initialCapacity))
+				&& noexcept(Base::fill_construct(initialValue, initialCapacity)))
+			: STRUCTURE(initialCapacity) {
+				Base::fill_construct(initialValue, initialCapacity);
 			}
 
 			template <concepts::InputIterator<T> ITERATOR>
-			constexpr STRUCTURE(ITERATOR begin, const size_t count) noexcept {
-				T* const selfData = get_data();
-				for (INDEX index = 0; index < count; ++index, ++begin) {
-					if constexpr (is_move_iterator_v<ITERATOR>)
-						move_construct_at(selfData + index, *begin);
-					else
-						copy_construct_at(selfData + index, *begin);
-				}
+			constexpr STRUCTURE(ITERATOR begin, const size_t count)
+			noexcept (noexcept(STRUCTURE(count)) && noexcept(Base::construct_range(begin, count)))
+			: STRUCTURE(count) {
+				Base::construct_range(begin, count);
 			}
 
 			template <concepts::InputIterator<T> ITERATOR>
-			constexpr STRUCTURE(ITERATOR begin, const ITERATOR end) noexcept : STRUCTURE(begin, std::distance(begin, end)) {}
+			constexpr STRUCTURE(ITERATOR begin, const ITERATOR end)
+			noexcept (noexcept(std::distance(begin, end))
+				&& noexcept(STRUCTURE(begin, std::distance(begin, end))))
+			: STRUCTURE(begin, std::distance(begin, end)) {}
 
 			constexpr STRUCTURE(std::initializer_list<T> initializerList)
-				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
-			{
-				if constexpr (std::is_trivially_copyable_v<T>)
-					std::memcpy(get_data(), initializerList.data(), initializerList.size() * sizeof(T));
-				else {
-					T* cursor = get_data();
-					for (auto& value : initializerList)
-						*(cursor++) = std::move(value);
-				}
+			noexcept (noexcept(STRUCTURE(initializerList.size()))
+				&& noexcept(Base::copy_construct_range(initializerList.begin(), initializerList.end())))
+			: STRUCTURE(initializerList.size()) {
+				Base::copy_construct_range(initializerList.begin(), initializerList.end());
 			}
 
 #pragma endregion
@@ -366,8 +495,12 @@ namespace DSA {
 
 #pragma region Checks
 
-			[[nodiscard]] constexpr bool contains_index(INDEX index) const noexcept {
+			[[nodiscard]] constexpr bool contains_index(const INDEX index) const noexcept {
 				return index < get_capacity();
+			}
+
+			[[nodiscard]] constexpr static bool has_data() noexcept {
+				return true;
 			}
 
 #pragma endregion
@@ -378,53 +511,9 @@ namespace DSA {
 				return CAPACITY;
 			}
 
-			[[nodiscard]] constexpr T* get_data() noexcept {
-				return reinterpret_cast<T*>(data);
-			}
-
-			[[nodiscard]] constexpr const T* get_data() const noexcept {
-				return reinterpret_cast<const T*>(data);
-			}
-
-			[[nodiscard]] constexpr std::byte* get_raw_data() noexcept {
-				return data;
-			}
-
-			[[nodiscard]] constexpr const std::byte* get_raw_data() const noexcept {
-				return data;
-			}
-
-			[[nodiscard]] constexpr T& get(INDEX index) noexcept {
-				return get_data()[index];
-			}
-
-			[[nodiscard]] constexpr const T& get(INDEX index) const noexcept {
-				return get_data()[index];
-			}
-
-#pragma endregion
-
-#pragma region Operators
-
-			[[nodiscard]] constexpr T& operator[](INDEX index) noexcept {
-				return get_data()[index];
-			}
-
-			[[nodiscard]] constexpr const T& operator[](INDEX index) const noexcept {
-				return get_data()[index];
-			}
-
 #pragma endregion
 
 #pragma region Setters
-
-			constexpr void fill(const T& value, const INDEX count) noexcept {
-				std::fill_n(get_data(), count, value);
-			}
-
-			constexpr void fill(const T& value, const INDEX count, const INDEX begin) noexcept {
-				std::fill_n(get_data() + begin, count, value);
-			}
 
 			constexpr void one() noexcept {
 				one(get_capacity());
@@ -440,38 +529,6 @@ namespace DSA {
 
 			constexpr void zero_raw() noexcept {
 				zero_raw(get_capacity());
-			}
-
-			constexpr void one(const INDEX count) noexcept {
-				std::memset(get_raw_data(), 0xFF, count * sizeof(T));
-			}
-
-			constexpr void one(const INDEX count, const INDEX begin) noexcept {
-				std::memset(get_raw_data() + begin, 0xFF, count * sizeof(T));
-			}
-
-			constexpr void one_raw(const size_t count) noexcept {
-				std::memset(get_raw_data(), 0xFF, count);
-			}
-
-			constexpr void one_raw(const size_t count, const INDEX begin) noexcept {
-				std::memset(get_raw_data() + begin, 0xFF, count);
-			}
-
-			constexpr void zero(const INDEX count) noexcept {
-				std::memset(get_raw_data(), 0, count * sizeof(T));
-			}
-
-			constexpr void zero(const INDEX count, const INDEX begin) noexcept {
-				std::memset(get_raw_data() + begin, 0, count * sizeof(T));
-			}
-
-			constexpr void zero_raw(const size_t count) noexcept {
-				std::memset(get_raw_data(), 0, count);
-			}
-
-			constexpr void zero_raw(const size_t count, const INDEX begin) noexcept {
-				std::memset(get_raw_data() + begin, 0, count);
 			}
 
 #pragma endregion

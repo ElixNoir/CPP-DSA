@@ -6,177 +6,201 @@
 #include "Container.hpp"
 
 namespace DSA {
+    namespace concepts {
+        template<typename T>
+        concept CollectionDerivation = ContainerDerivation<T>
+                                       && requires(T t)
+                                       {
+                                           { T::is_sparse } -> std::same_as<const bool &>;
+                                       };
 
-	namespace concepts {
+        template<typename T>
+        concept Collection = Container<T>
+                             && CollectionDerivation<T>
+                             && requires(
+                                 T t, typename T::INDEX index, typename T::T value)
+                             {
+                                 { t.can_add(index) } -> std::same_as<bool>;
+                                 //{ t.can_emplace(index) } -> std::same_as<bool>;
+                                 { t.can_remove(index) } -> std::same_as<bool>;
+                                 { t.is_empty() } -> std::same_as<bool>;
+                                 { t.is_full() } -> std::same_as<bool>;
+                                 { t.get_size() } -> std::same_as<typename T::INDEX>;
+                                 { t.add(value) };
+                                 //{ t.emplace(value) };
+                                 { t.remove(index) };
+                             };
 
-		template <typename T>
-		concept CollectionDerivation = ContainerDerivation<T> && requires(T t) {
+        template<typename T>
+        concept CompleteCollection = Collection<T>
+                                     && requires(T t, typename T::INDEX index, typename T::T *source)
+                                     {
+                                         { t.add_many(source) };
+                                         { t.remove_many(index) };
+                                     };
+    }
 
-			{ T::is_sparse } -> std::same_as<const bool&>;
+    struct CollectionDerivation : ContainerDerivation {
+        constexpr static bool is_sparse = false;
+    };
 
-		};
+    /**
+     * @brief A capacity-bounded collection that tracks the number of constructed elements.
+     *
+     * @tparam ContainerPolicy Storage policy used for the elements.
+     * @tparam T_ Element type; its destructor must not throw.
+     * @tparam D Derivation policy describing sparse and offset storage.
+     */
+    template<concepts::ContainerPolicy ContainerPolicy, typename T_, typename D = CollectionDerivation>
+        requires std::is_nothrow_destructible_v<T_>
+    class Collection : public ContainerPolicy::template STRUCTURE<T_> {
+    public:
+#pragma region Definitions
 
-		template <typename T>
-		concept Collection = Container<T> && CollectionDerivation<T> && requires(T t, typename T::INDEX index, typename T::T value) {
+        using Base = ContainerPolicy::template STRUCTURE<T_>;
+        using typename Base::ALLOCATOR;
+        using typename Base::INDEX;
+        using typename Base::T;
 
-			{ t.can_add(index) } -> std::same_as<bool>;
-			//{ t.can_emplace(index) } -> std::same_as<bool>;
-			{ t.can_remove(index) } -> std::same_as<bool>;
-			{ t.is_empty() } -> std::same_as<bool>;
-			{ t.is_full() } -> std::same_as<bool>;
-			{ t.get_size() } -> std::same_as<typename T::INDEX>;
-			{ t.add(value) };
-			//{ t.emplace(value) };
-			{ t.remove(index) };
+        constexpr static bool is_dynamic = Base::is_dynamic;
 
-		};
+        constexpr static bool is_offset = D::is_offset;
+        constexpr static bool is_sparse = D::is_sparse;
 
-		template <typename T>
-		concept CompleteCollection = Collection<T> && requires(T t, typename T::INDEX index, typename T::T* source) {
+#pragma endregion
 
-			{ t.add_many(source) };
-			{ t.remove_many(index) };
-
-		};
-
-	}
-
-	struct CollectionDerivation : public ContainerDerivation {
-
-		constexpr static bool is_sparse = false;
-
-	};
-
-	template <concepts::ContainerPolicy ContainerPolicy, typename T_, typename D = CollectionDerivation>
-	class Collection : public ContainerPolicy::template STRUCTURE<T_> {
-	public:
-
-		using Base = ContainerPolicy::template STRUCTURE<T_>;
-		using typename Base::ALLOCATOR;
-		using typename Base::INDEX;
-		using typename Base::T;
-
-		constexpr static bool is_dynamic = Base::is_dynamic;
-
-		constexpr static bool is_offset = D::is_offset;
-		constexpr static bool is_sparse = D::is_sparse;
-
-	protected:
-
+    protected:
 #pragma region Properties
 
-		INDEX size = 0;
+        INDEX size = 0;
 
 #pragma endregion
 
 #pragma region Methods
 
-		template <ResizeOperation RESIZE_OPERATION>
-		[[nodiscard]] constexpr INDEX get_target_size(const INDEX newCapacity) {
-			if constexpr (RESIZE_OPERATION == ResizeOperation::GROW)
-				return get_size();
-			else
-				return Aggregation::minimum(newCapacity, get_size());
-		}
+        template<ResizeOperation RESIZE_OPERATION>
+        [[nodiscard]] constexpr INDEX get_target_size(const INDEX newCapacity) noexcept {
+            if constexpr (RESIZE_OPERATION == ResizeOperation::GROW)
+                return get_size();
+            else
+                return Aggregation::minimum(newCapacity, get_size());
+        }
 
-		template <ResizeOperation RESIZE_OPERATION>
-			requires (RESIZE_OPERATION != ResizeOperation::UNKNOWN)
-		constexpr void helper_resize(const INDEX newCapacity)
-			noexcept (concepts::NothrowResizableStorage<Base>)
-			requires (is_dynamic && !is_offset)
-		{
-			resize_from_size<RESIZE_OPERATION>(newCapacity, get_size());
-		}
+        template<ResizeOperation RESIZE_OPERATION>
+            requires (RESIZE_OPERATION != ResizeOperation::UNKNOWN)
+        constexpr void helper_resize(const INDEX newCapacity)
+            noexcept (noexcept(resize_from_size<RESIZE_OPERATION>(newCapacity, get_size())))
+            requires (is_dynamic && !is_offset) {
+            resize_from_size<RESIZE_OPERATION>(newCapacity, get_size());
+        }
 
-		template <ResizeOperation RESIZE_OPERATION>
-			requires (RESIZE_OPERATION != ResizeOperation::UNKNOWN)
-		constexpr void resize_from_size(const INDEX newCapacity, const INDEX explicitSize)
-			noexcept (concepts::NothrowResizableStorage<Base>)
-			requires (is_dynamic && !is_offset)
-		{
-			if constexpr (std::is_trivially_copyable_v<T>) {
-				Base::template resize_from_capacity<RESIZE_OPERATION>(newCapacity, explicitSize);
-				return;
-			}
+        template<ResizeOperation RESIZE_OPERATION>
+            requires (RESIZE_OPERATION != ResizeOperation::UNKNOWN)
+        constexpr void resize_from_size(const INDEX newCapacity, const INDEX explicitSize)
+            noexcept (concepts::NothrowResizableStorage<Base> && std::is_nothrow_move_constructible_v<T>)
+            requires (is_dynamic && !is_offset) {
+            if constexpr (std::is_trivially_copyable_v<T>) {
+                Base::template resize_from_capacity<RESIZE_OPERATION>(newCapacity, explicitSize);
+                if constexpr (RESIZE_OPERATION == ResizeOperation::SHRINK)
+                    set_size(newCapacity);
+                return;
+            }
 
-			T* const newData = ALLOCATOR::allocate(newCapacity);
-			T* const oldData = Base::get_data();
+            T *const newData = ALLOCATOR::allocate(newCapacity);
+            T *const oldData = Base::get_data();
 
-			if constexpr (std::is_nothrow_move_constructible_v<T>) {
-				if constexpr (RESIZE_OPERATION == ResizeOperation::GROW)
-					reconstruct_range(newData, newData + explicitSize, oldData);
-				else {
-					reconstruct_range(newData, newData + newCapacity, oldData);
-					set_size(newCapacity);
-				}
-			}
-			else {
-				try {
-					if constexpr (RESIZE_OPERATION == ResizeOperation::GROW)
-						move_construct_range(newData, newData + explicitSize, oldData);
-					else {
-						move_construct_range(newData, newData + newCapacity, oldData);
-						destroy_range<Direction::Backward>(oldData, oldData + explicitSize);
-						set_size(newCapacity);
-					}
-				}
-				catch (...) {
-					destroy_range<Direction::Backward>(newData, newData + newCapacity);
-					ALLOCATOR::deallocate(newData);
-					throw;
-				}
-			}
+            if constexpr (std::is_nothrow_move_constructible_v<T>) {
+                if constexpr (RESIZE_OPERATION == ResizeOperation::GROW)
+                    reconstruct_range(newData, newData + explicitSize, oldData);
+                else {
+                    reconstruct_range(newData, newData + newCapacity, oldData);
+                    destroy_range<Direction::Backward>(oldData, oldData + explicitSize);
+                    set_size(newCapacity);
+                }
+            } else {
+                try {
+                    if constexpr (RESIZE_OPERATION == ResizeOperation::GROW)
+                        move_construct_range(newData, newData + explicitSize, oldData);
+                    else
+                        move_construct_range(newData, newData + newCapacity, oldData);
+                } catch (...) {
+                    ALLOCATOR::deallocate(newData);
+                    throw;
+                }
 
-			ALLOCATOR::deallocate(oldData);
+                destroy_range<Direction::Backward>(oldData, oldData + explicitSize);
+                if constexpr (RESIZE_OPERATION == ResizeOperation::SHRINK)
+                    set_size(newCapacity);
+            }
 
-			Base::set_data(newData);
-			Base::set_capacity(newCapacity);
-		}
+            ALLOCATOR::deallocate(oldData);
+
+            Base::set_data(newData);
+            Base::set_capacity(newCapacity);
+        }
 
 #pragma endregion
 
-	public:
-
+    public:
 #pragma region Constructors
 
-		using Base::Base;
+        using Base::Base;
 
-		constexpr explicit Collection(const INDEX initialCapacity) : Base(initialCapacity) {}
+        /// @brief Creates a collection with the specified storage capacity.
+        constexpr explicit Collection(const INDEX initialCapacity)
+            noexcept (noexcept(Base(initialCapacity))) : Base(initialCapacity) {
+        }
 
-		constexpr Collection(const INDEX initialCapacity, const T& initialValue) : Base(initialCapacity, initialValue) {}
+        /// @brief Creates a collection with a given capacity and fills its storage with a value.
+        constexpr Collection(const INDEX initialCapacity, const T &initialValue)
+            noexcept (noexcept(Base(initialCapacity, initialValue)))
+            : Base(initialCapacity, initialValue), size(initialCapacity) {
+        }
 
-		constexpr Collection(std::initializer_list<T> initializerList) noexcept : Base(initializerList), size(initializerList.size()) {}
+        /// @brief Initializes the collection from an initializer list.
+        constexpr Collection(std::initializer_list<T> initializerList)
+            noexcept (noexcept(Base(initializerList)))
+            : Base(initializerList), size(initializerList.size()) {
+        }
 
-		template <concepts::InputIterator<T> ITERATOR>
-		constexpr Collection(ITERATOR begin, const size_t count) noexcept : Base(begin, count), size(count) {}
+        /// @brief Initializes the collection from a range beginning at @p begin with @p count elements.
+        template<concepts::InputIterator<T> ITERATOR>
+        constexpr Collection(ITERATOR begin, const size_t count)
+            noexcept (noexcept(Base(begin, count)))
+            : Base(begin, count), size(count) {
+        }
 
-		template <concepts::InputIterator<T> ITERATOR>
-		constexpr Collection(ITERATOR begin, const ITERATOR end) noexcept : Collection(begin, std::distance(begin, end)) {}
+        /// @brief Initializes the collection from the half-open range [@p begin, @p end).
+        template<concepts::InputIterator<T> ITERATOR>
+        constexpr Collection(ITERATOR begin, const ITERATOR end)
+            noexcept (noexcept(std::distance(begin, end))
+                      && noexcept(Collection(begin, std::distance(begin, end))))
+            : Collection(begin, std::distance(begin, end)) {
+        }
 
-		constexpr Collection(const Collection& other)
-			noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
-			requires (!is_offset && !is_sparse)
-		: Base(other), size(other.get_size()) {}
+        constexpr Collection(const Collection &other)
+            noexcept (noexcept(Base(other)))
+            requires (!is_offset && !is_sparse)
+            : Base(other), size(other.get_size()) {
+        }
 
 #pragma endregion
 
 #pragma region Destructors
 
-		~Collection() noexcept = default;
+        ~Collection() noexcept = default;
 
-		constexpr ~Collection() noexcept
-			requires (!is_sparse)
-		{
-			if constexpr (!std::is_trivially_destructible_v<T>)
-				destroy();
-		}
+        constexpr ~Collection() noexcept
+            requires (!is_sparse) {
+            if constexpr (!std::is_trivially_destructible_v<T>)
+                destroy();
+        }
 
-		constexpr void destroy() noexcept
-			requires (!is_offset && !is_sparse)
-		{
-			const T* data = Base::get_data();
-			destroy_range<Direction::Backward>(data, data + get_size());
-		}
+        constexpr void destroy() noexcept
+            requires (!is_offset && !is_sparse) {
+            const T *data = Base::get_data();
+            destroy_range<Direction::Backward>(data, data + get_size());
+        }
 
 #pragma endregion
 
@@ -184,155 +208,192 @@ namespace DSA {
 
 #pragma region Checks
 
-		[[nodiscard]] constexpr bool can_add(const INDEX count = 1) const noexcept {
-			const INDEX capacity = Base::get_capacity();
-			return count <= capacity - get_size();
-		}
+        /// @brief Reports whether @p index addresses allocated storage.
+        [[nodiscard]] constexpr bool contains_index(const INDEX index) const noexcept {
+            return index < Base::get_capacity();
+        }
 
-		[[nodiscard]] constexpr bool can_emplace(const INDEX count = 1) const noexcept {
-			return can_add(count);
-		}
+        /// @brief Reports whether @p index is valid for this collection.
+        [[nodiscard]] constexpr bool is_valid_index(const INDEX index) const noexcept {
+            return contains_index(index);
+        }
 
-		[[nodiscard]] constexpr bool can_remove(const INDEX count = 1) const noexcept {
-			return get_size() >= count;
-		}
+        /// @brief Reports whether @p index is outside the collection's storage.
+        [[nodiscard]] constexpr bool is_invalid_index(const INDEX index) const noexcept {
+            return !is_valid_index(index);
+        }
 
-		[[nodiscard]] constexpr bool is_empty() const noexcept {
-			return get_size() == 0;
-		}
+        [[nodiscard]] constexpr bool can_add(const INDEX count = 1) const noexcept {
+            const INDEX capacity = Base::get_capacity();
+            return count <= capacity - get_size();
+        }
 
-		[[nodiscard]] constexpr bool is_full() const noexcept {
-			const INDEX capacity = Base::get_capacity();
-			return get_size() == capacity;
-		}
+        /// @brief Reports whether @p count objects can be constructed in the remaining capacity.
+        [[nodiscard]] constexpr bool can_emplace(const INDEX count = 1) const noexcept {
+            return can_add(count);
+        }
+
+        /// @brief Reports whether at least @p count elements are present.
+        [[nodiscard]] constexpr bool can_remove(const INDEX count = 1) const noexcept {
+            return get_size() >= count;
+        }
+
+        /// @brief Reports whether the collection contains no elements.
+        [[nodiscard]] constexpr bool is_empty() const noexcept {
+            return get_size() == 0;
+        }
+
+        /// @brief Reports whether the collection has reached its storage capacity.
+        [[nodiscard]] constexpr bool is_full() const noexcept {
+            const INDEX capacity = Base::get_capacity();
+            return get_size() == capacity;
+        }
 
 #pragma endregion
 
 #pragma region Getters
 
-		[[nodiscard]] constexpr INDEX get_size() const noexcept {
-			return size;
-		}
+        /// @brief Returns the number of constructed elements.
+        [[nodiscard]] constexpr INDEX get_size() const noexcept {
+            return size;
+        }
 
 #pragma endregion
 
 #pragma region Memory Management
 
-		constexpr void double_capacity()
-			noexcept (concepts::NothrowResizableStorage<Base>)
-			requires (is_dynamic && !is_offset && !is_sparse)
-		{
-			const INDEX capacity = Base::get_capacity();
-			grow(capacity << 1);
-		}
+        constexpr void double_capacity()
+            noexcept (noexcept(grow(Base::get_capacity() << 1)))
+            requires (is_dynamic && !is_offset && !is_sparse) {
+            require(Base::get_capacity() > 0);
+            grow(Base::get_capacity() << 1);
+        }
 
-		constexpr void empty() noexcept
-			requires (!is_offset && !is_sparse)
-		{
-			destroy();
-			Base::set_size(0);
-		}
+        constexpr void empty() noexcept
+            requires (!is_offset && !is_sparse) {
+            destroy();
+            set_size(0);
+        }
 
-		constexpr void expand(const float ratio = 1.5)
-			noexcept (concepts::NothrowResizableStorage<Base>)
-			requires (is_dynamic && !is_offset && !is_sparse)
-		{
-			const INDEX capacity = Base::get_capacity();
-			grow(Math::ceiling(capacity * ratio));
-		}
+        constexpr void expand(const float ratio = 1.5)
+            noexcept (noexcept(grow(Math::ceiling(Base::get_capacity() * ratio))))
+            requires (is_dynamic && !is_offset && !is_sparse) {
+            require(Base::get_capacity() > 0);
+            grow(Math::ceiling(Base::get_capacity() * ratio));
+        }
 
-		constexpr void grow(const INDEX newCapacity)
-			noexcept (concepts::NothrowResizableStorage<Base>)
-			requires (is_dynamic && !is_offset && !is_sparse)
-		{
-			helper_resize<ResizeOperation::GROW>(newCapacity);
-		}
+        constexpr void grow(const INDEX newCapacity)
+            noexcept (noexcept(helper_resize<ResizeOperation::GROW>(newCapacity)))
+            requires (is_dynamic && !is_offset && !is_sparse) {
+            helper_resize<ResizeOperation::GROW>(newCapacity);
+        }
 
-		constexpr void reserve(const INDEX newCapacity)
-			noexcept (concepts::NothrowResizableStorage<Base>)
-			requires (is_dynamic && !is_offset && !is_sparse)
-		{
-			const INDEX capacity = Base::get_capacity();
-			if (newCapacity > capacity)
-				grow(newCapacity);
-		}
+        constexpr void reserve(const INDEX newCapacity)
+            noexcept (noexcept(grow(newCapacity)))
+            requires (is_dynamic && !is_offset && !is_sparse) {
+            if (newCapacity > Base::get_capacity())
+                grow(newCapacity);
+        }
 
-		constexpr void resize(const INDEX newCapacity)
-			noexcept (concepts::NothrowResizableStorage<Base>)
-			requires (is_dynamic && !is_offset && !is_sparse)
-		{
-			const INDEX capacity = Base::get_capacity();
-			if (newCapacity >= capacity)
-				grow(newCapacity);
-			else
-				shrink(newCapacity);
-		}
+        constexpr void resize(const INDEX newCapacity)
+            noexcept (noexcept(grow(newCapacity)) && noexcept(shrink(newCapacity)))
+            requires (is_dynamic && !is_offset && !is_sparse) {
+            const INDEX capacity = Base::get_capacity();
+            if (newCapacity > capacity)
+                grow(newCapacity);
+            else if (newCapacity < capacity)
+                shrink(newCapacity);
+        }
 
-		constexpr void shrink(const INDEX newCapacity)
-			noexcept (concepts::NothrowResizableStorage<Base>)
-			requires (is_dynamic && !is_offset && !is_sparse)
-		{
-			helper_resize<ResizeOperation::SHRINK>(newCapacity);
-		}
+        constexpr void shrink(const INDEX newCapacity)
+            noexcept (noexcept(helper_resize<ResizeOperation::SHRINK>(newCapacity)))
+            requires (is_dynamic && !is_offset && !is_sparse) {
+            helper_resize<ResizeOperation::SHRINK>(newCapacity);
+        }
 
-		constexpr void shrink_to_fit()
-			noexcept (concepts::NothrowResizableStorage<Base>)
-			requires (is_dynamic && !is_offset && !is_sparse)
-		{
-			shrink(get_size());
-		}
+        constexpr void shrink_to_fit()
+            noexcept (concepts::NothrowResizableStorage<Base>)
+            requires (is_dynamic && !is_offset && !is_sparse) {
+            shrink(get_size());
+        }
 
 #pragma endregion
 
 #pragma region Operators
 
-		constexpr Collection& operator=(const Collection& other)
-			requires (!is_sparse)
-		{
-			const INDEX otherSize = other.get_size();
+        constexpr Collection &operator=(const Collection &other)
+            noexcept (std::is_nothrow_copy_assignable_v<T>
+                      && (!is_dynamic || concepts::NothrowResizableAllocator<ALLOCATOR>))
+            requires (!is_sparse) {
+            const INDEX otherSize = other.get_size();
 
-			const T* const otherData = other.get_data();
-			if constexpr (is_dynamic) {
-				if (size >= otherSize)
-					std::copy(otherData, otherData + otherSize, Base::get_data());
-				else {
-					if (Base::get_capacity() < otherSize)
-						Base::no_move_resize(otherSize);
-					std::copy(otherData, otherData + otherSize, Base::get_data());
-				}
-			}
-			else
-				std::copy(otherData, otherData + otherSize, Base::get_data());
+            const T *const otherData = other.get_data();
+            if constexpr (is_dynamic) {
+                if (size >= otherSize)
+                    std::copy(otherData, otherData + otherSize, Base::get_data());
+                else {
+                    if (Base::get_capacity() < otherSize)
+                        Base::no_move_resize(otherSize);
+                    std::copy(otherData, otherData + otherSize, Base::get_data());
+                }
+            } else
+                std::copy(otherData, otherData + otherSize, Base::get_data());
 
-			set_size(otherSize);
+            set_size(otherSize);
 
-			return *this;
-		}
+            return *this;
+        }
 
-		explicit constexpr operator std::span<T>() noexcept {
-			return { Base::get_data(), get_size() };
-		}
+        constexpr explicit operator std::span<T>() noexcept {
+            return {Base::get_data(), get_size()};
+        }
 
-		explicit constexpr operator std::span<const T>() const noexcept {
-			return { Base::get_data(), get_size() };
-		}
+        constexpr explicit operator std::span<const T>() const noexcept {
+            return {Base::get_data(), get_size()};
+        }
 
 #pragma endregion
 
 #pragma region Setters
 
-		constexpr void fill_to_size(const T& value) noexcept {
-			return std::fill_n(Base::get_data(), Base::get_capacity(), value);
-		}
+        constexpr void fill_to_size(const T &value)
+            noexcept (std::is_nothrow_copy_assignable_v<T>) {
+            std::fill_n(Base::get_data(), get_size(), value);
+        }
 
-		constexpr void set_size(const INDEX newSize) noexcept {
-			size = newSize;
-		}
+        constexpr void set_size(const INDEX newSize) noexcept {
+            size = newSize;
+        }
+
+        [[nodiscard]] static bool run_tests()
+            requires (is_dynamic && !is_offset && !is_sparse
+                      && std::is_nothrow_destructible_v<T>
+                      && requires { T{1}; { T{1} == T{1} } -> std::convertible_to<bool>; }) {
+            Collection collection(8, T{1});
+            collection.set_size(8);
+            if (collection.get_size() != 8 || !collection.is_full() || collection.can_add()
+                || !collection.can_remove(8) || collection.get(0) != T{1})
+                return false;
+
+            collection.grow(16);
+            if (collection.get_capacity() != 16 || collection.get_size() != 8 || collection.get(7) != T{1})
+                return false;
+            collection.fill_to_size(T{2});
+            collection.resize(12);
+            if (collection.get_capacity() != 12 || collection.get_size() != 8 || collection.get(0) != T{2})
+                return false;
+            collection.shrink(8);
+            if (collection.get_capacity() != 8 || collection.get(7) != T{2})
+                return false;
+            collection.empty();
+            if (!collection.is_empty() || collection.get_size() != 0)
+                return false;
+            collection.reserve(16);
+            return collection.get_capacity() == 16 && collection.is_empty();
+        }
 
 #pragma endregion
 
 #pragma endregion
-
-	};
-
+    };
 }

@@ -3,8 +3,13 @@
 #include "Lists/Stack.hpp"
 #include "Miscellaneous/Bitmask.hpp"
 
+#include <array>
+#include <limits>
+#include <utility>
+
 namespace DSA {
 
+	/// @brief A monotone integer priority queue using logarithmic radix buckets.
     template <concepts::ContainerPolicy CONTAINER_POLICY, std::unsigned_integral KEY = uint64_t, std::unsigned_integral VALUE = uint32_t>
     class RadixHeap { // TODO
     public:
@@ -13,8 +18,15 @@ namespace DSA {
 
         using INDEX = promoted_t<typename CONTAINER_POLICY::INDEX>;
 
-        using Entry = std::pair<KEY, uint32_t>;
+        using Entry = std::pair<KEY, VALUE>;
         using Bucket = Stack<CONTAINER_POLICY, Entry>;
+
+        constexpr static bool is_nothrow_expand = [] {
+            if constexpr (Bucket::is_dynamic)
+                return noexcept(std::declval<Bucket&>().expand());
+            else
+                return true;
+        }();
 
 #pragma endregion
 
@@ -24,7 +36,7 @@ namespace DSA {
 
         KEY last_deleted_key = 0;
         size_t size = 0;
-        Bitmask<> tracked{};
+        Bitmask<> tracked{ 0 };
         std::array<Bucket, 65> buckets{};
 
 #pragma endregion
@@ -63,14 +75,16 @@ namespace DSA {
 
         /// @details Assumes that every entry moves to a smaller bucket index, meaning always destination != index.
         [[nodiscard]] constexpr Entry pop() noexcept {
+            require(!is_empty());
             if (buckets[0].is_empty()) {
                 const INDEX index = tracked.index_of_trailing_one();
-                assert(index != tracked.bit_count, "All buckets are empty");
+                require(index != tracked.bit_count);
 
                 KEY newLastDeletedKey = std::numeric_limits<KEY>::max();
-                for (const auto& [key] : buckets[index])
-                    if (key < newLastDeletedKey)
-                        newLastDeletedKey = key;
+                // TODO: entry can be a pair but I feel dirty using it
+                for (const Entry& entry : buckets[index])
+                    if (entry.first < newLastDeletedKey)
+                        newLastDeletedKey = entry.first;
                 last_deleted_key = newLastDeletedKey;
 
                 for (const auto& entry : buckets[index]) {
@@ -94,12 +108,12 @@ namespace DSA {
         }
 
         [[nodiscard]] constexpr bool can_push(const KEY key, const VALUE vertex) const noexcept {
-            return key >= last_deleted_key && vertex < bucket_index_of(last_deleted_key);
+            return key >= last_deleted_key;
         }
 
-        constexpr void push(const KEY key, const VALUE vertex) noexcept {
-            assert(key >= last_deleted_key, "'key'<'last_deleted_key'");
-            assert(vertex < bucket_index_of(last_deleted_key), "'vertex'<'bucket_index_of(last_deleted_key)'");
+        constexpr void push(const KEY key, const VALUE vertex)
+            noexcept (is_nothrow_expand && std::is_nothrow_constructible_v<Entry, KEY, VALUE>) {
+            require(can_push(key, vertex));
 
             const INDEX index = bucket_index_of(key);
             Bucket& bucket = buckets[index];
@@ -111,6 +125,36 @@ namespace DSA {
 
             ++size;
         }
+
+#pragma region Testing
+
+        [[nodiscard]] static bool run_tests()
+            requires (!CONTAINER_POLICY::is_dynamic)
+        {
+            RadixHeap heap;
+            heap.push(1, 10);
+            heap.push(3, 30);
+            heap.push(2, 20);
+            heap.push(3, 31);
+            if (heap.get_size() != 4 || heap.is_empty() || !heap.can_push(3, 32)
+                || !heap.can_push(1, 11) || heap.get_bucket_from(1).get_size() != 1)
+                return false;
+
+            if (heap.pop() != Entry{ 1, 10 } || heap.pop() != Entry{ 2, 20 })
+                return false;
+            const Entry firstThree = heap.pop();
+            const Entry secondThree = heap.pop();
+            if (firstThree.first != 3 || secondThree.first != 3
+                || firstThree.second + secondThree.second != 61)
+                return false;
+            if (heap.get_size() != 0 || !heap.is_empty() || heap.can_push(2, 22))
+                return false;
+
+            heap.push(4, 40);
+            return heap.pop() == Entry{ 4, 40 } && heap.is_empty();
+        }
+
+#pragma endregion
 
 #pragma endregion
 

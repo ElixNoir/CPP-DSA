@@ -5,6 +5,7 @@
 
 #include <bit>
 #include <iostream>
+#include <utility>
 
 namespace DSA {
 
@@ -16,6 +17,13 @@ namespace DSA {
 
 	};
 
+	/**
+	 * @brief A binary heap supporting minimum, maximum, or bidirectional heap ordering.
+	 *
+	 * @tparam CONTAINER_POLICY Storage policy for heap elements.
+	 * @tparam T_ Element type; its destructor must not throw.
+	 * @tparam HEAP_TYPE Selects the heap ordering.
+	 */
 	template <concepts::ContainerPolicy CONTAINER_POLICY, typename T_, HeapType HEAP_TYPE = HeapType::MAXIMUM>
 		requires std::is_nothrow_destructible_v<T_>
 	class Heap : public Collection<CONTAINER_POLICY, T_> {
@@ -29,6 +37,29 @@ namespace DSA {
 		using typename Base::T;
 
 		constexpr static INDEX invalid_index = Base::invalid_index;
+		constexpr static bool is_nothrow_comparable = [] {
+			if constexpr (HEAP_TYPE == HeapType::BIDIRECTIONAL) {
+				return requires(const T& left, const T& right) {
+					{ left > right } noexcept -> std::convertible_to<bool>;
+					{ left >= right } noexcept -> std::convertible_to<bool>;
+					{ left < right } noexcept -> std::convertible_to<bool>;
+					{ left <= right } noexcept -> std::convertible_to<bool>;
+				};
+			}
+			else if constexpr (HEAP_TYPE == HeapType::MAXIMUM) {
+				return requires(const T& left, const T& right) {
+					{ left > right } noexcept -> std::convertible_to<bool>;
+					{ left >= right } noexcept -> std::convertible_to<bool>;
+				};
+			}
+			else {
+				return requires(const T& left, const T& right) {
+					{ left < right } noexcept -> std::convertible_to<bool>;
+					{ left <= right } noexcept -> std::convertible_to<bool>;
+				};
+			}
+		}();
+		constexpr static bool is_nothrow_heap_operation = std::is_nothrow_swappable_v<T> && is_nothrow_comparable;
 
 #pragma endregion
 
@@ -45,7 +76,7 @@ namespace DSA {
 		constexpr INDEX right_of(const INDEX index) const noexcept { return (index << 1) + 2; }
 
 		template <bool MAXIMUM>
-		constexpr INDEX extreme_descendant(const INDEX index) const noexcept {
+		constexpr INDEX extreme_descendant(const INDEX index) const noexcept (is_nothrow_comparable) {
 			INDEX extreme = index;
 
 			const INDEX size = Base::get_size();
@@ -93,18 +124,22 @@ namespace DSA {
 
 #pragma region Add & Remove
 
+		/// @brief Adds a copy of @p value while preserving heap ordering.
 		constexpr void add(const T& value)
-			noexcept (std::is_nothrow_copy_constructible_v<T>)
+			noexcept (std::is_nothrow_copy_constructible_v<T> && is_nothrow_heap_operation)
 		{
+			require(Base::can_add());
 			const INDEX index = Base::get_size();
 			copy_construct_at(Base::get_data() + index, value);
 			++Base::size;
 			bubble_up(index);
 		}
 
+		/// @brief Adds @p value by move while preserving heap ordering.
 		constexpr void add(T&& value)
-			noexcept (std::is_nothrow_move_constructible_v<T>)
+			noexcept (std::is_nothrow_move_constructible_v<T> && is_nothrow_heap_operation)
 		{
+			require(Base::can_add());
 			const INDEX index = Base::get_size();
 			move_construct_at(Base::get_data() + index, value);
 			++Base::size;
@@ -112,24 +147,30 @@ namespace DSA {
 		}
 
 		template <typename... ARGUMENTS>
+		/// @brief Constructs an element in place and restores heap ordering.
 		constexpr void emplace(ARGUMENTS&&... arguments)
-			noexcept (std::is_nothrow_constructible_v<T, ARGUMENTS...>)
+			noexcept (std::is_nothrow_constructible_v<T, ARGUMENTS...> && is_nothrow_heap_operation)
 		{
+			require(Base::can_add());
 			const INDEX index = Base::get_size();
-			construct_at<T>(Base::get_data() + index, forward<ARGUMENTS>(arguments)...);
+			construct_at<T>(Base::get_data() + index, std::forward<ARGUMENTS>(arguments)...);
 			++Base::size;
 			bubble_up(index);
 		}
 
 		constexpr void remove(const INDEX index)
-			noexcept (std::is_nothrow_swappable_v<T>)
+			noexcept (is_nothrow_heap_operation)
 		{
+			require(Base::can_remove());
+			require(index < Base::get_size());
 			const INDEX lastIndex = Base::get_size() - 1;
 			if (index != lastIndex)
 				Algorithms::swap(Base::get(index), Base::get(lastIndex));
 
 			destroy_at(Base::get_data() + index);
 			--Base::size;
+			if (index == lastIndex)
+				return;
 
 			if (index != 0) {
 				const INDEX parentIndex = parent_of(index);
@@ -165,7 +206,7 @@ namespace DSA {
 #pragma region Bubble Up & Trickle Down
 
 		constexpr void bubble_up(const INDEX index)
-			noexcept (std::is_nothrow_swappable_v<T>)
+			noexcept (is_nothrow_heap_operation)
 		{
 			if constexpr (HEAP_TYPE == HeapType::BIDIRECTIONAL) {
 				const INDEX parentIndex = parent_of(index);
@@ -192,8 +233,8 @@ namespace DSA {
 				bubble_up_min(index);
 		}
 
-		constexpr void bubble_up_max(const INDEX index)
-			noexcept (std::is_nothrow_swappable_v<T>)
+		constexpr void bubble_up_max(INDEX index)
+			noexcept (is_nothrow_heap_operation)
 			requires (HEAP_TYPE == HeapType::BIDIRECTIONAL || HEAP_TYPE == HeapType::MAXIMUM)
 		{
 			if constexpr (HEAP_TYPE == HeapType::BIDIRECTIONAL) {
@@ -218,8 +259,8 @@ namespace DSA {
 			}
 		}
 
-		constexpr void bubble_up_min(const INDEX index)
-			noexcept (std::is_nothrow_swappable_v<T>)
+		constexpr void bubble_up_min(INDEX index)
+			noexcept (is_nothrow_heap_operation)
 			requires (HEAP_TYPE == HeapType::BIDIRECTIONAL || HEAP_TYPE == HeapType::MINIMUM)
 		{
 			if constexpr (HEAP_TYPE == HeapType::BIDIRECTIONAL) {
@@ -245,7 +286,7 @@ namespace DSA {
 		}
 
 		constexpr void trickle_down(const INDEX index)
-			noexcept (std::is_nothrow_swappable_v<T>)
+			noexcept (is_nothrow_heap_operation)
 		{
 			if constexpr (HEAP_TYPE == HeapType::BIDIRECTIONAL) {
 				if (is_min_level(index))
@@ -259,8 +300,8 @@ namespace DSA {
 				trickle_down_min(index);
 		}
 
-		constexpr void trickle_down_max(const INDEX index)
-			noexcept (std::is_nothrow_swappable_v<T>)
+		constexpr void trickle_down_max(INDEX index)
+			noexcept (is_nothrow_heap_operation)
 			requires (HEAP_TYPE == HeapType::BIDIRECTIONAL || HEAP_TYPE == HeapType::MAXIMUM)
 		{
 			const INDEX size = Base::get_size();
@@ -305,8 +346,8 @@ namespace DSA {
 			}
 		}
 
-		constexpr void trickle_down_min(const INDEX index)
-			noexcept (std::is_nothrow_swappable_v<T>)
+		constexpr void trickle_down_min(INDEX index)
+			noexcept (is_nothrow_heap_operation)
 			requires (HEAP_TYPE == HeapType::BIDIRECTIONAL || HEAP_TYPE == HeapType::MINIMUM)
 		{
 			const INDEX size = Base::get_size();
@@ -359,9 +400,11 @@ namespace DSA {
 			return !Base::is_empty();
 		}
 
+		/// @brief Removes and returns the root value, restoring heap ordering.
 		constexpr T extract()
-			noexcept (std::is_nothrow_move_constructible_v<T> && std::is_nothrow_swappable_v<T>)
+			noexcept (std::is_nothrow_move_constructible_v<T> && is_nothrow_heap_operation)
 		{
+			require(can_extract());
 			T root = std::move(Base::get(0));
 
 			const INDEX lastIndex = Base::get_size() - 1;
@@ -382,15 +425,15 @@ namespace DSA {
 		}
 
 		constexpr void insert(const T& data)
-			noexcept (std::is_nothrow_copy_constructible_v<T>)
+			noexcept (std::is_nothrow_copy_constructible_v<T> && is_nothrow_heap_operation)
 		{
 			add(data);
 		}
 
 		constexpr void insert(T&& data)
-			noexcept (std::is_nothrow_copy_constructible_v<T>)
+			noexcept (std::is_nothrow_move_constructible_v<T> && is_nothrow_heap_operation)
 		{
-			add(data);
+			add(std::move(data));
 		}
 
 #pragma endregion
@@ -448,8 +491,10 @@ namespace DSA {
 
 #pragma region Traversal
 
+		// TODO: perhaps iterative variants of ordering
+
 		template <std::invocable<INDEX> OPERATION>
-		constexpr void in_order(OPERATION& operation, INDEX index)
+		constexpr void in_order(OPERATION& operation, const INDEX index)
 			noexcept (std::is_nothrow_invocable_v<OPERATION&, INDEX>)
 		{
 			if (index == invalid_index)
@@ -461,7 +506,7 @@ namespace DSA {
 		}
 
 		template <std::predicate<INDEX> PREDICATE>
-		constexpr bool in_order(PREDICATE& predicate, INDEX index)
+		constexpr bool in_order(PREDICATE& predicate, const INDEX index)
 			noexcept (std::is_nothrow_invocable_v<PREDICATE&, INDEX>)
 		{
 			if (index == invalid_index)
@@ -496,7 +541,7 @@ namespace DSA {
 		}
 
 		template <std::invocable<INDEX> OPERATION>
-		constexpr void post_order(OPERATION operation, INDEX index)
+		constexpr void post_order(OPERATION operation, const INDEX index)
 			noexcept (std::is_nothrow_invocable_v<OPERATION&, INDEX>)
 		{
 			if (index >= Base::get_size())
@@ -508,7 +553,7 @@ namespace DSA {
 		}
 
 		template <std::predicate<INDEX> PREDICATE>
-		constexpr bool post_order(PREDICATE& predicate, INDEX index)
+		constexpr bool post_order(PREDICATE& predicate, const INDEX index)
 			noexcept (std::is_nothrow_invocable_v<PREDICATE&, INDEX>)
 		{
 			if (index == invalid_index)
@@ -524,7 +569,7 @@ namespace DSA {
 		}
 
 		template <std::invocable<INDEX> OPERATION>
-		constexpr void pre_order(OPERATION operation, INDEX index)
+		constexpr void pre_order(OPERATION operation, const INDEX index)
 			noexcept (std::is_nothrow_invocable_v<OPERATION&, INDEX>)
 		{
 			if (index >= Base::get_size())
@@ -536,7 +581,7 @@ namespace DSA {
 		}
 
 		template <std::predicate<INDEX> PREDICATE>
-		constexpr bool pre_order(PREDICATE& predicate, INDEX index)
+		constexpr bool pre_order(PREDICATE& predicate, const INDEX index)
 			noexcept (std::is_nothrow_invocable_v<PREDICATE&, INDEX>)
 		{
 			if (index == invalid_index)
@@ -549,6 +594,44 @@ namespace DSA {
 				return false;
 
 			return pre_order(predicate, right_of(index));
+		}
+
+#pragma endregion
+
+#pragma region Testing
+
+		[[nodiscard]] static bool run_tests()
+			requires (Base::is_dynamic && is_nothrow_heap_operation
+				&& requires { T{ 1 }; { T{ 1 } == T{ 1 } } -> std::convertible_to<bool>; })
+		{
+			Heap heap(8);
+			heap.add(T{ 3 });
+			heap.insert(T{ 7 });
+			heap.emplace(5);
+			const T expectedRoot = HEAP_TYPE == HeapType::MAXIMUM ? T{ 7 } : T{ 3 };
+			if (heap.get_size() != 3 || heap.get(0) != expectedRoot || !heap.can_extract())
+				return false;
+
+			if (heap.extract() != expectedRoot || heap.get_size() != 2)
+				return false;
+			heap.remove(1);
+			heap.insert(T{ 2 });
+			if (heap.get_size() != 2 || heap.begin() == heap.end())
+				return false;
+
+			[[maybe_unused]] T first = heap.extract();
+			[[maybe_unused]] T second = heap.extract();
+			if (!heap.is_empty() || heap.can_extract())
+				return false;
+
+			if constexpr (Base::is_dynamic) {
+				heap.reserve(16);
+				heap.resize(12);
+				heap.shrink(8);
+				if (heap.get_capacity() != 8)
+					return false;
+			}
+			return true;
 		}
 
 #pragma endregion

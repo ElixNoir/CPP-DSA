@@ -1,6 +1,7 @@
 #pragma once
 
-#include <cstring>
+#include <algorithm>
+#include <cstddef>
 
 #include "Debug.hpp"
 
@@ -24,7 +25,8 @@ namespace Algorithms {
 		repeat(begin, static_cast<size_t>(end - begin), data);
 	}
 
-	/// @details Runtime requirement(s): *(@p destination + (0...@p count)) is not undefined behavior
+	/// @brief Repeats an initialized first element to fill the remaining range.
+	/// @details Runtime requirement(s): *(@p destination + (0...@p count)) is not undefined behavior.
 	/// @details Runtime suggestion(s): @p end - @p begin >= 2.
 	template <typename T>
 	constexpr void repeat(T* const destination, const size_t count) noexcept
@@ -33,21 +35,24 @@ namespace Algorithms {
 		size_t written = 1;
 		while (written < count) {
 			const size_t copyCount = written < count - written ? written : count - written;
-			std::memcpy(destination + written, destination, copyCount * sizeof(T));
+			std::copy_n(reinterpret_cast<const std::byte*>(destination), copyCount * sizeof(T),
+				reinterpret_cast<std::byte*>(destination + written));
 			written += copyCount;
 		}
 	}
 
-	/// @details Runtime requirement(s): *(@p destination + (0...@p count)) is not undefined behavior, count >= 1
+	/// @brief Fills @p count elements with @p data, then repeats the first element's representation.
+	/// @details Runtime requirement(s): *(@p destination + (0...@p count)) is not undefined behavior, count >= 1.
 	/// @details Runtime suggestion(s): @p end - @p begin >= 2.
 	template <typename T>
 	constexpr void repeat(T* const destination, const size_t count, const T& data) noexcept
 		requires std::is_trivially_copyable_v<T>
 	{
-		assert(count >= 1, "'count'==0");
+		require(count >= 1);
 
 		if (destination != &data)
-			std::memmove(destination, &data, sizeof(T));
+			std::copy_n(reinterpret_cast<const std::byte*>(std::addressof(data)), sizeof(T),
+				reinterpret_cast<std::byte*>(destination));
 		repeat(destination, count);
 	}
 

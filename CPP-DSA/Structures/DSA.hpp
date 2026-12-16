@@ -10,8 +10,6 @@ namespace DSA {
 	using namespace Algorithms::Math;
 	using namespace Algorithms::Memory;
 
-	struct EMPTY_STRUCT {};
-
 	namespace concepts {
 
 #pragma region Capacity
@@ -67,6 +65,8 @@ namespace DSA {
 		};
 
 #pragma endregion
+
+		//DEFINE_MEMBER_ACCESSOR(value)
 
 	}
 

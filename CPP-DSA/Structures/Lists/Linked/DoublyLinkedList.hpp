@@ -2,6 +2,8 @@
 
 #include "../../General/Collection.hpp"
 
+#include <utility>
+
 namespace DSA {
 
 	namespace concepts {
@@ -11,8 +13,8 @@ namespace DSA {
 
 			typename T::NODE_REFERENCE_TYPE;
 
-			{ t.next } -> std::same_as<typename T::NODE_REFERENCE_TYPE>;
-			{ t.previous } -> std::same_as<typename T::NODE_REFERENCE_TYPE>;
+			{ t.next } -> std::convertible_to<typename std::remove_const_t<T>::NODE_REFERENCE_TYPE>;
+			{ t.previous } -> std::convertible_to<typename std::remove_const_t<T>::NODE_REFERENCE_TYPE>;
 
 		};
 
@@ -21,7 +23,7 @@ namespace DSA {
 
 			typename T::T;
 
-			{ t.value } -> std::same_as<typename T::T>;
+			{ t.value } -> std::convertible_to<typename std::remove_const_t<T>::T>;
 
 		};
 
@@ -54,14 +56,21 @@ namespace DSA {
 
 	};
 
-	class DoublyLinkedListDerivation : CollectionDerivation {
+	struct DoublyLinkedListDerivation : CollectionDerivation {
 
 		constexpr static bool is_offset = true;
 		constexpr static bool is_sparse = true;
 
 	};
 
+	/**
+	 * @brief A doubly linked list backed by reusable indices in a container policy.
+	 *
+	 * @tparam CONTAINER_POLICY Storage policy for list nodes.
+	 * @tparam LINKED_NODE Node type; its destructor must not throw.
+	 */
 	template <concepts::ContainerPolicy CONTAINER_POLICY, concepts::DoublyLinkedNode LINKED_NODE = DoublyLinkedNode<typename CONTAINER_POLICY::INDEX>>
+		requires std::is_nothrow_destructible_v<LINKED_NODE>
 	class DoublyLinkedList : public Collection<CONTAINER_POLICY, LINKED_NODE, DoublyLinkedListDerivation> {
 	public:
 
@@ -100,6 +109,7 @@ namespace DSA {
 		}
 
 		[[nodiscard]] constexpr INDEX allocate() noexcept {
+			require(Base::can_add());
 			INDEX index = free_head;
 			if (index != invalid_index)
 				free_head = next_of(index);
@@ -113,9 +123,10 @@ namespace DSA {
 
 		template <typename... ARGUMENTS>
 		[[nodiscard]] constexpr INDEX allocate(ARGUMENTS&&... arguments)
-			noexcept (std::is_nothrow_constructible_v<T, ARGUMENTS&&...>)
+			noexcept (std::is_nothrow_constructible_v<typename T::T, ARGUMENTS&&...>)
 			requires concepts::DoublyLinkedValueNode<T>
 		{
+			require(Base::can_add());
 			INDEX index = free_head;
 			if (index != invalid_index) {
 				T& node = Base::get(index);
@@ -142,6 +153,11 @@ namespace DSA {
 		}
 
 		constexpr void deallocate(const INDEX index) noexcept {
+			require(Base::can_remove());
+			require(index < allocated_top);
+			// TODO: require iterator
+			//for (INDEX freeIndex = free_head; freeIndex != invalid_index; freeIndex = next_of(freeIndex))
+			//	require(freeIndex != index);
 			T& node = Base::get(index);
 			if constexpr (concepts::DoublyLinkedValueNode<T>)
 				destroy_at(&node.value);
@@ -262,7 +278,7 @@ namespace DSA {
 
 		constexpr void destroy() noexcept {
 			if constexpr (!std::is_trivially_destructible_v<T>) {
-				forward_order([](const INDEX index) {
+				forward_order([this](const INDEX index) {
 					destroy_at(Base::get_data() + index);
 				}, head);
 			}
@@ -305,28 +321,32 @@ namespace DSA {
 #pragma region Add & Remove
 
 		[[nodiscard]] constexpr INDEX add(const T::T& value)
-			noexcept (concepts::is_nothrow_copyable_v<T>)
+			noexcept (noexcept(allocate(value)))
 			requires concepts::DoublyLinkedValueNode<T>
 		{
 			const INDEX index = allocate(value);
 			if (head == invalid_index)
 				tail = index;
-			else
+			else {
 				Base::get(index).next = head;
+				Base::get(head).previous = index;
+			}
 			head = index;
 
 			return index;
 		}
 
 		[[nodiscard]] constexpr INDEX add(T::T&& value)
-			noexcept (concepts::is_nothrow_moveable_v<T>)
+			noexcept (noexcept(allocate(std::move(value))))
 			requires concepts::DoublyLinkedValueNode<T>
 		{
-			const INDEX index = allocate(value);
+			const INDEX index = allocate(std::move(value));
 			if (head == invalid_index)
 				tail = index;
-			else
+			else {
 				Base::get(index).next = head;
+				Base::get(head).previous = index;
+			}
 			head = index;
 
 			return index;
@@ -337,11 +357,14 @@ namespace DSA {
 		}
 
 		constexpr void remove_head() noexcept {
-			const INDEX nextHead = head.next;
+			require(can_remove_head());
+			const INDEX nextHead = next_of(head);
 			deallocate(head);
 			head = nextHead;
 			if (nextHead == invalid_index)
 				tail = invalid_index;
+			else
+				Base::get(nextHead).previous = invalid_index;
 		}
 
 		[[nodiscard]] constexpr bool can_remove_next_of(const INDEX index) noexcept {
@@ -349,10 +372,15 @@ namespace DSA {
 		}
 
 		constexpr void remove_next_of(const INDEX index) noexcept {
+			require(can_remove_next_of(index));
 			const INDEX nextIndex = next_of(index);
 			const INDEX nextNextIndex = next_of(nextIndex);
 			deallocate(nextIndex);
 			Base::get(index).next = nextNextIndex;
+			if (nextNextIndex == invalid_index)
+				tail = index;
+			else
+				Base::get(nextNextIndex).previous = index;
 		}
 
 		[[nodiscard]] constexpr bool can_remove_previous_of(const INDEX index) noexcept {
@@ -360,10 +388,15 @@ namespace DSA {
 		}
 
 		constexpr void remove_previous_of(const INDEX index) noexcept {
+			require(can_remove_previous_of(index));
 			const INDEX previousIndex = previous_of(index);
 			const INDEX previousPreviousIndex = previous_of(previousIndex);
 			deallocate(previousIndex);
 			Base::get(index).previous = previousPreviousIndex;
+			if (previousPreviousIndex == invalid_index)
+				head = index;
+			else
+				Base::get(previousPreviousIndex).next = index;
 		}
 
 		[[nodiscard]] constexpr bool can_remove_tail() noexcept {
@@ -371,11 +404,14 @@ namespace DSA {
 		}
 
 		constexpr void remove_tail() noexcept {
-			const INDEX nextTail = tail.previous;
+			require(can_remove_tail());
+			const INDEX nextTail = previous_of(tail);
 			deallocate(tail);
 			tail = nextTail;
 			if (nextTail == invalid_index)
 				head = invalid_index;
+			else
+				Base::get(nextTail).next = invalid_index;
 		}
 
 #pragma endregion
@@ -383,35 +419,39 @@ namespace DSA {
 #pragma region Append, Pop, & Prepend
 
 		[[nodiscard]] constexpr INDEX append(const T::T& value)
-			noexcept (concepts::is_nothrow_moveable_v<T>)
+			noexcept (noexcept(allocate(value)))
 			requires concepts::DoublyLinkedValueNode<T>
 		{
 			const INDEX index = allocate(value);
 			if (tail == invalid_index)
 				head = index;
-			else
+			else {
 				Base::get(index).previous = tail;
+				Base::get(tail).next = index;
+			}
 			tail = index;
 
 			return index;
 		}
 
 		[[nodiscard]] constexpr INDEX append(T::T&& value)
-			noexcept (concepts::is_nothrow_moveable_v<T>)
+			noexcept (noexcept(allocate(std::move(value))))
 			requires concepts::DoublyLinkedValueNode<T>
 		{
-			const INDEX index = allocate(value);
+			const INDEX index = allocate(std::move(value));
 			if (tail == invalid_index)
 				head = index;
-			else
+			else {
 				Base::get(index).previous = tail;
+				Base::get(tail).next = index;
+			}
 			tail = index;
 
 			return index;
 		}
 
 		[[nodiscard]] constexpr INDEX append_to(const T::T& value, const INDEX index)
-			noexcept (concepts::is_nothrow_copyable_v<T>)
+			noexcept (noexcept(allocate(value)))
 			requires concepts::DoublyLinkedValueNode<T>
 		{
 			const INDEX newIndex = allocate(value);
@@ -427,10 +467,10 @@ namespace DSA {
 		}
 
 		[[nodiscard]] constexpr INDEX append_to(T::T&& value, const INDEX index)
-			noexcept (concepts::is_nothrow_moveable_v<T>)
+			noexcept (noexcept(allocate(std::move(value))))
 			requires concepts::DoublyLinkedValueNode<T>
 		{
-			const INDEX newIndex = allocate(value);
+			const INDEX newIndex = allocate(std::move(value));
 			const INDEX nextIndex = next_of(index);
 			Base::get(newIndex).next = nextIndex;
 			Base::get(newIndex).previous = index;
@@ -443,21 +483,21 @@ namespace DSA {
 		}
 
 		[[nodiscard]] constexpr INDEX prepend(const T::T& value)
-			noexcept (concepts::is_nothrow_moveable_v<T>)
+			noexcept (noexcept(add(value)))
 			requires concepts::DoublyLinkedValueNode<T>
 		{
 			return add(value);
 		}
 
 		[[nodiscard]] constexpr INDEX prepend(T::T&& value)
-			noexcept (concepts::is_nothrow_moveable_v<T>)
+			noexcept (noexcept(add(std::move(value))))
 			requires concepts::DoublyLinkedValueNode<T>
 		{
-			return add(value);
+			return add(std::move(value));
 		}
 
 		[[nodiscard]] constexpr INDEX prepend_to(const T::T& value, const INDEX index)
-			noexcept (concepts::is_nothrow_copyable_v<T>)
+			noexcept (noexcept(allocate(value)))
 			requires concepts::DoublyLinkedValueNode<T>
 		{
 			const INDEX newIndex = allocate(value);
@@ -473,10 +513,10 @@ namespace DSA {
 		}
 
 		[[nodiscard]] constexpr INDEX prepend_to(T::T&& value, const INDEX index)
-			noexcept (concepts::is_nothrow_moveable_v<T>)
+			noexcept (noexcept(allocate(std::move(value))))
 			requires concepts::DoublyLinkedValueNode<T>
 		{
-			const INDEX newIndex = allocate(value);
+			const INDEX newIndex = allocate(std::move(value));
 			const INDEX previousIndex = previous_of(index);
 			Base::get(newIndex).previous = previousIndex;
 			Base::get(newIndex).next = index;
@@ -500,20 +540,20 @@ namespace DSA {
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 			requires concepts::DoublyLinkedValueNode<T>
 		{
-			const auto value = std::move(head.value);
+			auto value = std::move(Base::get(head).value);
 			remove_head();
 			return value;
 		}
 
-		[[nodiscard]] constexpr bool can_pop_next_of(INDEX index) noexcept {
+		[[nodiscard]] constexpr bool can_pop_next_of(const INDEX index) noexcept {
 			return can_remove_next_of(index);
 		}
 
-		constexpr void pop_next_of(INDEX index) noexcept {
+		constexpr void pop_next_of(const INDEX index) noexcept {
 			remove_next_of(index);
 		}
 
-		[[nodiscard]] constexpr auto pop_next_of(INDEX index)
+		[[nodiscard]] constexpr auto pop_next_of(const INDEX index)
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 			requires concepts::DoublyLinkedValueNode<T>
 		{
@@ -559,7 +599,7 @@ namespace DSA {
 
 #pragma region Constructors & Destructors
 
-			constexpr Iterator(T* data, INDEX first)
+			constexpr Iterator(T* data, const INDEX first)
 				noexcept : data(data), index(first) {}
 
 #pragma endregion
@@ -588,27 +628,27 @@ namespace DSA {
 
 		};
 		
-		constexpr Iterator<T> begin() noexcept {
+		[[nodiscard]] constexpr Iterator<T> begin() noexcept {
 			return Iterator<T>(Base::get_data() + head);
 		}
 
-		constexpr Iterator<const T> begin() const noexcept {
+		[[nodiscard]] constexpr Iterator<const T> begin() const noexcept {
 			return Iterator<const T>(Base::get_data() + head);
 		}
 		
-		constexpr Iterator<T> end() noexcept {
+		[[nodiscard]] constexpr Iterator<T> end() noexcept {
 			return Iterator<T>(Base::get_data() + tail);
 		}
 
-		constexpr Iterator<const T> end() const noexcept {
+		[[nodiscard]] constexpr Iterator<const T> end() const noexcept {
 			return Iterator<const T>(Base::get_data() + tail);
 		}
 
-		constexpr Iterator<T> iterator_at(const INDEX index) noexcept {
+		[[nodiscard]] constexpr Iterator<T> iterator_at(const INDEX index) noexcept {
 			return Iterator<T>(Base::get_data() + index);
 		}
 
-		constexpr Iterator<const T> iterator_at(const INDEX index) const noexcept {
+		[[nodiscard]] constexpr Iterator<const T> iterator_at(const INDEX index) const noexcept {
 			return Iterator<const T>(Base::get_data() + index);
 		}
 
@@ -620,8 +660,8 @@ namespace DSA {
 			noexcept (concepts::NothrowResizableStorage<Base>)
 			requires is_dynamic
 		{
-			const INDEX capacity = Base::get_capacity();
-			grow(capacity << 1);
+			require(Base::get_capacity() > 0);
+			grow(Base::get_capacity() << 1);
 		}
 
 		constexpr void empty() noexcept {
@@ -636,8 +676,8 @@ namespace DSA {
 			noexcept (concepts::NothrowResizableStorage<Base>)
 			requires is_dynamic
 		{
-			const INDEX capacity = Base::get_capacity();
-			grow(Math::ceiling(capacity * ratio));
+			require(Base::get_capacity() > 0);
+			grow(Math::ceiling(Base::get_capacity() * ratio));
 		}
 
 		constexpr void grow(const INDEX newCapacity)
@@ -651,8 +691,7 @@ namespace DSA {
 			noexcept (concepts::NothrowResizableStorage<Base>)
 			requires is_dynamic
 		{
-			const INDEX capacity = Base::get_capacity();
-			if (newCapacity > capacity)
+			if (newCapacity > Base::get_capacity())
 				grow(newCapacity);
 		}
 
@@ -661,9 +700,9 @@ namespace DSA {
 			requires is_dynamic
 		{
 			const INDEX capacity = Base::get_capacity();
-			if (newCapacity >= capacity)
+			if (newCapacity > capacity)
 				grow(newCapacity);
-			else
+			else if (newCapacity < capacity)
 				shrink(newCapacity);
 		}
 
@@ -695,7 +734,7 @@ namespace DSA {
 #pragma region Traverse
 
 		template <std::invocable<INDEX> OPERATION>
-		constexpr void backward_order(OPERATION& operation, INDEX index)
+		constexpr void backward_order(OPERATION operation, INDEX index)
 			noexcept (std::is_nothrow_invocable_v<OPERATION&, INDEX>)
 		{
 			while (index != invalid_index) {
@@ -706,7 +745,7 @@ namespace DSA {
 		}
 
 		template <std::predicate<INDEX> PREDICATE>
-		constexpr void backward_order(PREDICATE& predicate, INDEX index)
+		constexpr void backward_order(PREDICATE predicate, INDEX index)
 			noexcept (std::is_nothrow_invocable_v<PREDICATE&, INDEX>)
 		{
 			while (index != invalid_index) {
@@ -718,7 +757,7 @@ namespace DSA {
 		}
 
 		template <std::invocable<INDEX> OPERATION>
-		constexpr void forward_order(OPERATION& operation, INDEX index)
+		constexpr void forward_order(OPERATION operation, INDEX index)
 			noexcept (std::is_nothrow_invocable_v<OPERATION&, INDEX>)
 		{
 			while (index != invalid_index) {
@@ -729,7 +768,7 @@ namespace DSA {
 		}
 
 		template <std::predicate<INDEX> PREDICATE>
-		constexpr void forward_order(PREDICATE& predicate, INDEX index)
+		constexpr void forward_order(PREDICATE predicate, INDEX index)
 			noexcept (std::is_nothrow_invocable_v<PREDICATE&, INDEX>)
 		{
 			while (index != invalid_index) {
@@ -738,6 +777,45 @@ namespace DSA {
 					return;
 				index = nextIndex;
 			}
+		}
+
+#pragma endregion
+
+#pragma region Testing
+
+		template <typename VALUE = typename T::T>
+		[[nodiscard]] static bool run_tests()
+			requires (is_dynamic && concepts::DoublyLinkedValueNode<T>
+				&& requires { VALUE{ 1 }; { VALUE{ 1 } == VALUE{ 1 } } -> std::convertible_to<bool>; })
+		{
+			DoublyLinkedList list(8);
+			const INDEX first = list.add(VALUE{ 1 });
+			const INDEX last = list.append(VALUE{ 2 });
+			const INDEX head = list.prepend(VALUE{ 3 });
+			if (list.get_size() != 3 || list.get_head() != head
+				|| list.value_of(list.get_head()) != VALUE{ 3 }
+				|| list.value_of(list.next_of(list.get_head())) != VALUE{ 1 }
+				|| list.value_of(list.next_of(list.next_of(list.get_head()))) != VALUE{ 2 }
+				|| list.previous_of(last) != first || list.next_of(head) != first)
+				return false;
+
+			list.remove_next_of(head);
+			if (list.get_size() != 2 || list.next_of(head) != last || list.previous_of(last) != head)
+				return false;
+			if (list.pop() != VALUE{ 3 } || list.get_head() != last)
+				return false;
+
+			if (list.value_of(list.get_head()) != VALUE{ 2 })
+				return false;
+			list.remove_tail();
+			if (!list.is_empty())
+				return false;
+
+			const INDEX reused = list.append(VALUE{ 4 });
+			if (list.value_of(reused) != VALUE{ 4 })
+				return false;
+			list.empty();
+			return list.is_empty() && list.get_head() == invalid_index;
 		}
 
 #pragma endregion

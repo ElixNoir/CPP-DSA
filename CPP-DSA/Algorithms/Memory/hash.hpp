@@ -19,6 +19,13 @@ namespace Algorithms {
 		return value.hash();
 	}
 
+	template <DSA::concepts::Hashable T>
+	[[nodiscard]] constexpr auto hash(const T& value, const uintmax_t seed)
+		noexcept (noexcept(value.hash()))
+	{
+		return seed ^ value.hash();
+	}
+
 	template <typename T, typename ITERATOR>
 		requires (DSA::concepts::InputIterator<ITERATOR, T>)
 	[[nodiscard]] constexpr auto hash_pointer(ITERATOR begin, const ITERATOR end)

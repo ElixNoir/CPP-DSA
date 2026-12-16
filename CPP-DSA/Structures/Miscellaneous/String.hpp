@@ -1,22 +1,27 @@
 #pragma once
 
-#include "General/Container.hpp"
-
-#include <iostream>
-
+#include "General/Collection.hpp"
 #include "search.hpp"
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <iostream>
 
 namespace DSA {
 
+	/// @brief A capacity-bounded character sequence with hashing and comparison support.
 	template <concepts::ContainerPolicy CONTAINER_POLICY>
 	class String : public Collection<CONTAINER_POLICY, char> {
 	public:
 
 #pragma region Definitions
 
-		using Base = CONTAINER_POLICY::template STRUCTURE<char>;
+		using Base = Collection<CONTAINER_POLICY, char>;
 		using typename Base::INDEX;
 		using typename Base::T;
+
+		constexpr static bool is_dynamic = Base::is_dynamic;
 
 #pragma endregion
 
@@ -30,8 +35,12 @@ namespace DSA {
 					return -1;
 				if (right == nullptr)
 					return 1;
-				if (const int comparison = std::memcmp(left, right, commonSize); comparison != 0)
-					return comparison;
+				for (size_t index = 0; index < commonSize; ++index) {
+					const auto leftCharacter = static_cast<unsigned char>(left[index]);
+					const auto rightCharacter = static_cast<unsigned char>(right[index]);
+					if (leftCharacter != rightCharacter)
+						return static_cast<int>(leftCharacter) - static_cast<int>(rightCharacter);
+				}
 			}
 			return (leftLength > rightLength) - (leftLength < rightLength);
 		}
@@ -45,12 +54,14 @@ namespace DSA {
 		using Base::Base;
 
 		/// @details If @p newData is not null-terminated, this could be very expensive.
-		constexpr explicit String(const char* newData) noexcept : Base(std::strlen(newData)) {
-			std::memcpy(Base::get_data(), newData, Base::get_capacity());
+		constexpr explicit String(const char* newData)
+			noexcept (noexcept(Base(std::strlen(newData)))) : Base(std::strlen(newData)) {
+			std::copy_n(newData, Base::get_capacity(), Base::get_data());
 		}
 
-		constexpr explicit String(const char* newData, const INDEX length) noexcept : Base(length) {
-			std::memcpy(Base::get_data(), newData, length);
+		constexpr explicit String(const char* newData, const INDEX length)
+			noexcept (noexcept(Base(length))) : Base(length) {
+			std::copy_n(newData, length, Base::get_data());
 		}
 
 #pragma endregion
@@ -75,10 +86,11 @@ namespace DSA {
 			constexpr auto chunkSize = sizeof(uintmax_t);
 			uintmax_t result = 14695981039346656037ULL;
 			const INDEX capacity = Base::get_capacity();
-			const INDEX data = Base::get_data();
+			const char* const data = Base::get_data();
 			for (uint32_t index = 0; index < capacity; index += chunkSize) {
-				uintmax_t chunk;
-				std::copy_n(data + index, chunkSize, &chunk);
+				std::array<char, chunkSize> bytes{};
+				std::copy_n(data + index, std::min<size_t>(chunkSize, capacity - index), bytes.begin());
+				const auto chunk = std::bit_cast<uintmax_t>(bytes);
 				result = (result ^ chunk) * 1099511628211ULL;
 			}
 			return result;
@@ -99,7 +111,7 @@ namespace DSA {
 #pragma region Comparison
 
 		[[nodiscard]] constexpr bool operator!() const noexcept {
-			return Base::get_data() != nullptr;
+			return Base::has_data();
 		}
 
 #pragma region const char*
@@ -169,6 +181,28 @@ namespace DSA {
 			if (!t)
 				ostream.write(t.get_data(), t.get_capacity());
 			return ostream;
+		}
+
+#pragma endregion
+
+#pragma region Testing
+
+		[[nodiscard]] static bool run_tests()
+			requires is_dynamic
+		{
+			String first("alpha");
+			String equal("alpha");
+			String greater("beta");
+			const String withNull("a\0b", 3);
+			const bool comparisonsMatch = first == equal && first < greater && first == "alpha";
+			const bool containsMatch = first.contains('p') && !first.contains_null_terminator()
+				&& withNull.contains_null_terminator();
+			if (const bool hashesMatch = first.hash() == equal.hash();
+				!comparisonsMatch || !containsMatch || !hashesMatch)
+				return false;
+
+			first[0] = 'b';
+			return first == "blpha" && first > equal;
 		}
 
 #pragma endregion

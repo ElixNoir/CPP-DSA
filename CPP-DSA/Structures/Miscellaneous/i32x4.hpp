@@ -2,6 +2,8 @@
 
 #include "SIMD.hpp"
 
+#include <algorithm>
+
 /*
 
 struct i32x4 {
@@ -1031,7 +1033,7 @@ struct i32x4 { //! incomplete
 		if constexpr (has_sse)
 			_mm_store_ps(destination, data);
 		else
-			std::memcpy(destination, data, sizeof(data));
+			std::copy(data.begin(), data.end(), destination);
 	}
 
 	/// <summary>
@@ -1079,7 +1081,7 @@ struct i32x4 { //! incomplete
 		if constexpr (has_sse)
 			_mm_storeu_ps(destination, data);
 		else
-			std::memcpy(destination, data, sizeof(data));
+			std::copy(data.begin(), data.end(), destination);
 	}
 
 	/// <summary>

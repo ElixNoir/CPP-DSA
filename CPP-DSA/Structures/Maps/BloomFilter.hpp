@@ -11,6 +11,12 @@
 
 namespace DSA {
 
+	/**
+	 * @brief A probabilistic set membership structure with configurable false-positive probability.
+	 *
+	 * @tparam CONTAINER_POLICY Storage policy used for the bit array.
+	 * @tparam KEY Key type whose hash is used to set and test buckets.
+	 */
 	template <concepts::ContainerPolicy CONTAINER_POLICY, typename KEY>
 	class BloomFilter : public Collection<CONTAINER_POLICY, Bitmask<>> { // TODO
 	public:
@@ -66,14 +72,16 @@ namespace DSA {
 			return result | 1;
 		}
 
-		constexpr void hashes(INDEX* const destination, const KEY& key) const noexcept {
+		constexpr void hashes(INDEX* const destination, const KEY& key) const
+			noexcept (noexcept(Algorithms::hash(key))) {
 			const uintmax_t hash1 = Algorithms::hash(key);
 			const uintmax_t hash2 = hash_again(hash1);
 			for (size_t index = 0; index < hash_count; ++index)
 				destination[index] = (hash1 + index * hash2) % bucket_count;
 		}
 
-		constexpr void hashes_power_of_2(INDEX* const destination, const KEY& key) const noexcept {
+		constexpr void hashes_power_of_2(INDEX* const destination, const KEY& key) const
+			noexcept (noexcept(Algorithms::hash(key))) {
 			const uintmax_t hash1 = Algorithms::hash(key);
 			const uintmax_t hash2 = hash_again(hash1);
 			for (size_t index = 0; index < hash_count; ++index)
@@ -96,8 +104,8 @@ namespace DSA {
 			bucket_count(calculate_bucket_count(initialCapacity, falsePositiveProbability)),
 			hash_count(calculate_hash_count(initialCapacity, bucket_count)), data(Base::get_data())
 		{
-			assert(initialCapacity > 0, "Bloom filter capacity must be positive");
-			assert(falsePositiveProbability > 0 && falsePositiveProbability < 1, "False-positive probability must be between zero and one");
+			require(initialCapacity > 0);
+			require(falsePositiveProbability > 0 && falsePositiveProbability < 1);
 			Base::zero();
 		}
 
@@ -107,7 +115,8 @@ namespace DSA {
 
 #pragma region Add & Contains
 
-		constexpr void add(const KEY& key) noexcept {
+		/// @brief Adds @p key to the filter.
+		constexpr void add(const KEY& key) noexcept (noexcept(Algorithms::hash(key))) {
 			const uintmax_t hash1 = Algorithms::hash(key);
 			const uintmax_t hash2 = hash_again(hash1);
 
@@ -119,7 +128,8 @@ namespace DSA {
 			++Base::size;
 		}
 
-		[[nodiscard]] constexpr bool contains(const KEY& key) const noexcept {
+		/// @brief Tests whether @p key may have been added to the filter.
+		[[nodiscard]] constexpr bool contains(const KEY& key) const noexcept (noexcept(Algorithms::hash(key))) {
 			const uintmax_t hash1 = Algorithms::hash(key);
 			const uintmax_t hash2 = hash_again(hash1);
 
@@ -136,6 +146,24 @@ namespace DSA {
 		// contains_all
 		// get_load_factor
 		// get_false_positive_probability
+
+#pragma endregion
+
+#pragma region Testing
+
+		[[nodiscard]] static bool run_tests()
+			requires (requires { KEY{ 1 }; { Algorithms::hash(KEY{ 1 }) } -> std::convertible_to<uintmax_t>; })
+		{
+			BloomFilter filter(32, 0.01);
+			const INDEX initialSize = filter.get_size();
+			filter.add(KEY{ 1 });
+			filter.add(KEY{ 2 });
+			if (filter.get_size() != initialSize + 2 || !filter.contains(KEY{ 1 }) || !filter.contains(KEY{ 2 }))
+				return false;
+
+			filter.add(KEY{ 1 });
+			return filter.get_size() == initialSize + 3 && filter.contains(KEY{ 1 });
+		}
 
 #pragma endregion
 

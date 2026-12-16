@@ -6,6 +6,43 @@
 #include <limits>
 #include <type_traits>
 
+#pragma region Definition
+
+struct EMPTY_STRUCT {};
+
+template <bool CONDITION, typename TYPE_IF_TRUE, typename TYPE_IF_FALSE>
+using conditional_t = std::conditional_t<CONDITION, TYPE_IF_TRUE, TYPE_IF_FALSE>;
+
+template <bool MAKE_EMPTY, typename TYPE_IF_NOT_EMPTY>
+using conditionally_empty_t = conditional_t<MAKE_EMPTY, EMPTY_STRUCT, TYPE_IF_NOT_EMPTY>;
+
+/*
+[[nodiscard]] constexpr bool is_all_lower(const std::string_view stringView) {
+	for (const char c : stringView)
+		if (c < 'a' || c > 'z')
+			return false;
+	return true;
+}
+
+#define DEFINE_MEMBER_ACCESSOR(MEMBER) \
+static_assert(is_all_lower(#MEMBER), #MEMBER " must be lowercase"); \
+template <typename T> \
+constexpr decltype(auto) MEMBER##_of(T&& t) \
+noexcept([] { \
+    if constexpr (requires(T&& t) { std::forward<T>(t).MEMBER; }) \
+        return noexcept(std::forward<T>(t).MEMBER); \
+    else \
+        return noexcept(std::forward<T>(t).get_##MEMBER()); \
+}()) { \
+    if constexpr (requires { std::forward<T>(t).MEMBER; }) \
+        return std::forward<T>(t).MEMBER; \
+    else \
+        return std::forward<T>(t).get_##MEMBER(); \
+}
+*/
+
+#pragma endregion
+
 #pragma region Evaluation
 
 template <auto VALUE>

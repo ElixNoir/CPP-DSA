@@ -51,6 +51,12 @@ namespace DSA {
 
 	};
 
+	/**
+	 * @brief An AVL-balanced binary search tree with optional parent links in its nodes.
+	 *
+	 * @tparam CONTAINER_POLICY Storage policy for tree nodes.
+	 * @tparam KEY_VALUE_PAIR Key/value type; its destructor must not throw.
+	 */
 	template <concepts::ContainerPolicy CONTAINER_POLICY, concepts::KeyValuePair KEY_VALUE_PAIR>
 		requires std::is_nothrow_destructible_v<KEY_VALUE_PAIR>
 	class AVLTree : public BinaryTree<CONTAINER_POLICY, AVLTreeNode<KEY_VALUE_PAIR, typename CONTAINER_POLICY::INDEX>> {
@@ -63,10 +69,22 @@ namespace DSA {
 		using typename Base::INDEX;
 		using typename Base::T;
 
-		using KEY = T::KEY;
-		using VALUE = T::VALUE;
+		using KEY = KEY_VALUE_PAIR::KEY;
+		using VALUE = KEY_VALUE_PAIR::VALUE;
 
 		constexpr static INDEX invalid_index = Base::invalid_index;
+		constexpr static bool is_nothrow_key_comparable = requires(const KEY& left, const KEY& right) {
+			{ left == right } noexcept -> std::convertible_to<bool>;
+			{ left < right } noexcept -> std::convertible_to<bool>;
+			{ left > right } noexcept -> std::convertible_to<bool>;
+			{ left <= right } noexcept -> std::convertible_to<bool>;
+		};
+		constexpr static bool is_nothrow_parent_lookup = [] {
+			if constexpr (concepts::ParentedAVLTreeNode<T>)
+				return true;
+			else
+				return is_nothrow_key_comparable;
+		}();
 
 #pragma endregion
 
@@ -100,7 +118,7 @@ namespace DSA {
 		[[nodiscard]] constexpr INDEX rebalance(const INDEX index) noexcept {
 			update_height(index);
 
-			const T& node = Base::get(index);
+			T& node = Base::get(index);
 			const int32_t balance = balance_factor(index);
 			if (balance > 1) {
 				if (const INDEX left_index = node.left; balance_factor(left_index) < 0)
@@ -118,7 +136,7 @@ namespace DSA {
 			return index;
 		}
 
-		constexpr void rebalance_upward(const INDEX index) noexcept {
+		constexpr void rebalance_upward(INDEX index) noexcept {
 			if constexpr (concepts::ParentedAVLTreeNode<T>) {
 				while (index != invalid_index)
 					index = parent_of(rebalance(index));
@@ -246,15 +264,14 @@ namespace DSA {
 #pragma region Getters
 
 		[[nodiscard]] constexpr uint16_t get_height() const noexcept {
-			const INDEX root = Base::get_root();
-			return root == invalid_index ? 0 : height_of(root);
+			return height_of(Base::get_root());
 		}
 
 		[[nodiscard]] constexpr uint16_t height_of(const INDEX index) const noexcept {
-			return Base::get(index).height;
+			return index == invalid_index ? 0 : Base::get(index).height;
 		}
 
-		[[nodiscard]] constexpr INDEX parent_of(const INDEX index) const noexcept {
+		[[nodiscard]] constexpr INDEX parent_of(const INDEX index) const noexcept (is_nothrow_parent_lookup) {
 			if constexpr (concepts::ParentedAVLTreeNode<T>)
 				return Base::get(index).parent;
 			else {
@@ -278,8 +295,8 @@ namespace DSA {
 
 #pragma region Add & Remove
 
-		[[nodiscard]] constexpr INDEX add(const T& keyValuePair)
-			noexcept (std::is_nothrow_copy_constructible_v<T>)
+		[[nodiscard]] constexpr INDEX add(const KEY_VALUE_PAIR& keyValuePair)
+			noexcept (is_nothrow_key_comparable && noexcept(Base::allocate(keyValuePair)))
 		{
 			INDEX current = Base::get_root();
 			INDEX parent = invalid_index;
@@ -290,7 +307,8 @@ namespace DSA {
 				current = keyValuePair.key < node.value.key ? node.left : node.right;
 			}
 
-			const INDEX newIndex = Base::allocate(std::forward<T>(keyValuePair));
+			const INDEX newIndex = Base::allocate(keyValuePair);
+			Base::get(newIndex).height = 1;
 
 			if (parent == invalid_index)
 				Base::set_root(newIndex);
@@ -304,8 +322,8 @@ namespace DSA {
 			return newIndex;
 		}
 
-		[[nodiscard]] constexpr INDEX add(T&& keyValuePair)
-			noexcept (std::is_nothrow_move_constructible_v<T>)
+		[[nodiscard]] constexpr INDEX add(KEY_VALUE_PAIR&& keyValuePair)
+			noexcept (is_nothrow_key_comparable && noexcept(Base::allocate(std::move(keyValuePair))))
 		{
 			INDEX current = Base::get_root();
 			INDEX parent = invalid_index;
@@ -316,7 +334,8 @@ namespace DSA {
 				current = keyValuePair.key < node.value.key ? node.left : node.right;
 			}
 
-			const INDEX newIndex = Base::allocate(std::forward<T>(keyValuePair));
+			const INDEX newIndex = Base::allocate(std::move(keyValuePair));
+			Base::get(newIndex).height = 1;
 
 			if (parent == invalid_index)
 				Base::set_root(newIndex);
@@ -330,7 +349,9 @@ namespace DSA {
 			return newIndex;
 		}
 
-		constexpr void remove(INDEX index) noexcept {
+		constexpr void remove(INDEX index)
+			noexcept (is_nothrow_parent_lookup && std::is_nothrow_destructible_v<T>)
+		{
 			T& node = Base::get(index);
 
 			const INDEX parent = parent_of(index);
@@ -377,51 +398,51 @@ namespace DSA {
 
 #pragma region Find
 
-		[[nodiscard]] constexpr INDEX ceiling(const KEY& key) const noexcept {
+		[[nodiscard]] constexpr INDEX ceiling(const KEY& key) const noexcept (is_nothrow_key_comparable) {
 			return ceiling(key, Base::get_root());
 		}
 
-		[[nodiscard]] constexpr INDEX ceiling(const KEY& key, INDEX rootIndex) const noexcept {
+		[[nodiscard]] constexpr INDEX ceiling(const KEY& key, INDEX rootIndex) const noexcept (is_nothrow_key_comparable) {
 			INDEX candidate = rootIndex;
 			while (rootIndex != invalid_index) {
-				if (const T& node = Base::get(rootIndex); key == node.key_value_pair.key)
+				if (const T& node = Base::get(rootIndex); key == node.value.key)
 					return rootIndex;
-				else if (key > node.key_value_pair.key) {
+				else if (key < node.value.key) {
 					candidate = rootIndex;
-					rootIndex = node.right;
+					rootIndex = node.left;
 				}
 				else
-					rootIndex = node.left;
+					rootIndex = node.right;
 			}
 
 			return candidate;
 		}
 
-		[[nodiscard]] constexpr INDEX find(const KEY& key) const noexcept {
+		[[nodiscard]] constexpr INDEX find(const KEY& key) const noexcept (is_nothrow_key_comparable) {
 			return find(key, Base::get_root());
 		}
 
-		[[nodiscard]] constexpr INDEX find(const KEY& key, INDEX rootIndex) const noexcept {
+		[[nodiscard]] constexpr INDEX find(const KEY& key, INDEX rootIndex) const noexcept (is_nothrow_key_comparable) {
 			while (rootIndex != invalid_index) {
 				const T& node = Base::get(rootIndex);
-				if (node.keyValuePair.key == key)
+				if (node.value.key == key)
 					return rootIndex;
-				rootIndex = (node.keyValuePair.key > key) ? node.left : node.right;
+				rootIndex = (node.value.key > key) ? node.left : node.right;
 			}
 
 			return invalid_index;
 		}
 
-		[[nodiscard]] constexpr INDEX find_parent_for(const KEY& key) const noexcept {
+		[[nodiscard]] constexpr INDEX find_parent_for(const KEY& key) const noexcept (is_nothrow_key_comparable) {
 			return find_parent_for(key, Base::get_root());
 		}
 
-		[[nodiscard]] constexpr INDEX find_parent_for(const KEY& key, INDEX rootIndex) const noexcept {
+		[[nodiscard]] constexpr INDEX find_parent_for(const KEY& key, INDEX rootIndex) const noexcept (is_nothrow_key_comparable) {
 			INDEX parentIndex = invalid_index;
 			while (rootIndex != invalid_index) {
 				const T& node = Base::get(rootIndex);
 				parentIndex = rootIndex;
-				if (key <= node.keyValuePair.key)
+				if (key <= node.value.key)
 					rootIndex = node.left;
 				else
 					rootIndex = node.right;
@@ -430,21 +451,21 @@ namespace DSA {
 			return parentIndex;
 		}
 
-		[[nodiscard]] constexpr INDEX floor(const KEY& key) const noexcept {
+		[[nodiscard]] constexpr INDEX floor(const KEY& key) const noexcept (is_nothrow_key_comparable) {
 			return floor(key, Base::get_root());
 		}
 
-		[[nodiscard]] constexpr INDEX floor(const KEY& key, INDEX rootIndex) const noexcept {
+		[[nodiscard]] constexpr INDEX floor(const KEY& key, INDEX rootIndex) const noexcept (is_nothrow_key_comparable) {
 			INDEX candidateIndex = rootIndex;
 			while (rootIndex != invalid_index) {
-				if (const T& node = Base::get(rootIndex); key == node.key_value_pair.key)
+				if (const T& node = Base::get(rootIndex); key == node.value.key)
 					return rootIndex;
-				else if (key < node.key_value_pair.key) {
+				else if (key > node.value.key) {
 					candidateIndex = rootIndex;
-					rootIndex = node.left;
+					rootIndex = node.right;
 				}
 				else
-					rootIndex = node.right;
+					rootIndex = node.left;
 			}
 
 			return candidateIndex;
@@ -476,15 +497,15 @@ namespace DSA {
 			return replacement;
 		}
 
-		[[nodiscard]] constexpr INDEX insert(const T& keyValuePair) {
+		[[nodiscard]] constexpr INDEX insert(const KEY_VALUE_PAIR& keyValuePair) {
 			return add(keyValuePair);
 		}
 
-		[[nodiscard]] constexpr INDEX insert(T&& keyValuePair) {
-			return add(keyValuePair);
+		[[nodiscard]] constexpr INDEX insert(KEY_VALUE_PAIR&& keyValuePair) {
+			return add(std::move(keyValuePair));
 		}
 
-		[[nodiscard]] constexpr INDEX upsert(const T& keyValuePair) {
+		[[nodiscard]] constexpr INDEX upsert(const KEY_VALUE_PAIR& keyValuePair) {
 			const INDEX existing_index = find(keyValuePair.key);
 			if (existing_index != invalid_index) {
 				Base::get(existing_index).value = keyValuePair;
@@ -494,14 +515,41 @@ namespace DSA {
 			return add(keyValuePair);
 		}
 
-		[[nodiscard]] constexpr INDEX upsert(T&& keyValuePair) {
+		[[nodiscard]] constexpr INDEX upsert(KEY_VALUE_PAIR&& keyValuePair) {
 			const INDEX existing_index = find(keyValuePair.key);
 			if (existing_index != invalid_index) {
 				Base::get(existing_index).value = std::move(keyValuePair);
 				return existing_index;
 			}
 
-			return add(keyValuePair);
+			return add(std::move(keyValuePair));
+		}
+
+#pragma endregion
+
+#pragma region Testing
+
+		[[nodiscard]] static bool run_tests()
+			requires (Base::is_dynamic && is_nothrow_key_comparable
+				&& std::is_nothrow_destructible_v<KEY_VALUE_PAIR>
+				&& requires { KEY{ 1 }; VALUE{ 1 }; })
+		{
+			AVLTree tree(16);
+			[[maybe_unused]] const INDEX first = tree.add(KEY_VALUE_PAIR{ KEY{ 1 }, VALUE{ 10 } });
+			[[maybe_unused]] const INDEX third = tree.insert(KEY_VALUE_PAIR{ KEY{ 3 }, VALUE{ 30 } });
+			[[maybe_unused]] const INDEX second = tree.add(KEY_VALUE_PAIR{ KEY{ 2 }, VALUE{ 20 } });
+			[[maybe_unused]] const INDEX fifth = tree.add(KEY_VALUE_PAIR{ KEY{ 5 }, VALUE{ 50 } });
+			[[maybe_unused]] const INDEX fourth = tree.add(KEY_VALUE_PAIR{ KEY{ 4 }, VALUE{ 40 } });
+			[[maybe_unused]] const INDEX sixth = tree.add(KEY_VALUE_PAIR{ KEY{ 6 }, VALUE{ 60 } });
+			if (tree.get_size() != 6 || tree.get(tree.get_root()).value.key != KEY{ 4 } || tree.get_height() > 3
+				|| tree.find(KEY{ 4 }) != fourth || tree.find(KEY{ 7 }) != invalid_index
+				|| tree.floor(KEY{ 4 }) != fourth || tree.ceiling(KEY{ 4 }) != fourth)
+				return false;
+
+			const INDEX updated = tree.upsert(KEY_VALUE_PAIR{ KEY{ 4 }, VALUE{ 44 } });
+			if (updated != fourth || tree.get(updated).value.value != VALUE{ 44 })
+				return false;
+			return tree.get_height() <= 3;
 		}
 
 #pragma endregion

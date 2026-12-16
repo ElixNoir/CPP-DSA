@@ -2,11 +2,18 @@
 
 #include "../General/Container.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <new>
 
 namespace DSA {
 
+	/**
+	 * @brief A buddy allocator that stores block metadata inside a byte-oriented storage policy.
+	 *
+	 * @tparam CONTAINER_POLICY Storage policy providing the arena's bytes.
+	 * @tparam MINIMUM_BLOCK_SIZE Smallest supported block size; it must be a power of two.
+	 */
 	template <concepts::ContainerPolicy CONTAINER_POLICY, size_t MINIMUM_BLOCK_SIZE = 16>
 	class BuddyArena : public CONTAINER_POLICY::template STRUCTURE<std::byte> {
 	protected:
@@ -32,7 +39,7 @@ namespace DSA {
 
 		static_assert(std::has_single_bit(MINIMUM_BLOCK_SIZE));
 
-		static_assert(std::has_single_bit(invalid_index));
+		static_assert(std::has_single_bit(Base::maximum_capacity));
 
 		constexpr static uint8_t free_flag = 0x80;
 		constexpr static uint8_t invalid_state = 0xFF;
@@ -137,7 +144,7 @@ namespace DSA {
 
 			INDEX header_index;
 
-			std::memcpy(&header_index, Base::get_data() + payload_index - sizeof(INDEX), sizeof(INDEX));
+			std::copy_n(Base::get_data() + payload_index - sizeof(INDEX), sizeof(INDEX), reinterpret_cast<std::byte*>(&header_index));
 
 			if (header_index >= capacity || header_index % MINIMUM_BLOCK_SIZE != 0)
 				return invalid_index;
@@ -171,17 +178,10 @@ namespace DSA {
 
 #pragma region Constructors & Destructors
 
-		BuddyArena() noexcept {
-			for (size_t i = 0; i < order_count; ++i)
-				free_lists[i] = invalid_index;
-			//Base::zero(order_count);
-
-			const INDEX block_count = block_count;
-			for (size_t i = 0; i < block_count; ++i)
-				block_states[i] = invalid_state;
-
-			::new (Base::get_data()) Header{ invalid_index, invalid_index };
-
+		constexpr BuddyArena() noexcept {
+			std::fill_n(free_lists, order_count, invalid_index);
+			std::fill_n(block_states, block_count, invalid_state);
+			construct_at(Base::get_data(), Header{ .previous = invalid_index, .next = invalid_index });
 			insert_free(0, get_maximum_order());
 		}
 
@@ -197,6 +197,7 @@ namespace DSA {
 
 #pragma region Allocate & Deallocate
 
+		/// @brief Returns the size of the block owning @p payload_index, or zero when it is not an allocation.
 		[[nodiscard]] constexpr size_t get_allocated_block_size(INDEX payload_index) const noexcept {
 			const INDEX header_index = get_header_index(payload_index);
 			if (header_index == invalid_index)
@@ -205,6 +206,7 @@ namespace DSA {
 			return block_size(decode_order(block_states[block_slot(header_index)]));
 		}
 
+		/// @brief Reports whether an allocation for @p T can satisfy its alignment.
 		template <typename T>
 		[[nodiscard]] constexpr bool could_allocate_with_alignment() const noexcept {
 			return could_allocate_with_alignment(alignof(T));
@@ -214,11 +216,13 @@ namespace DSA {
 			return alignment <= Base::get_capacity(); // && std::has_single_bit(alignment);
 		}
 
+		/// @brief Allocates one block large enough to hold a @p T and returns its payload offset.
 		template <typename T>
 		[[nodiscard]] constexpr INDEX allocate() noexcept {
-			return allocate(sizeof(T), alignof(T));
+			return allocate<T>(sizeof(T), alignof(T));
 		}
 
+		/// @brief Allocates space for @p count objects with the requested alignment.
 		template <typename T>
 		[[nodiscard]] constexpr INDEX allocate(size_t count, size_t alignment = alignof(T)) noexcept {
 			const INDEX capacity = Base::get_capacity();
@@ -263,11 +267,11 @@ namespace DSA {
 
 				block_states[block_slot(current_index)] = invalid_state; // the parent is no longer the beginning of a block
 
-				const INDEX right_index = static_cast<INDEX>(current_index + block_size(available_order));
+				const auto right_index = static_cast<INDEX>(current_index + block_size(available_order));
 				// Construct the right child's header.
 				::new (data + right_index) Header{
-					invalid_index,
-					invalid_index
+					.previous = invalid_index,
+					.next = invalid_index
 				};
 
 				insert_free(right_index, available_order);
@@ -278,11 +282,11 @@ namespace DSA {
 			// determine payload position
 
 			const size_t start = static_cast<size_t>(current_index) + prefix_size;
-			const INDEX payload_index = static_cast<INDEX>(start + (size_t{ 0 } - start) & (effective_alignment - 1));
+			const auto payload_index = static_cast<INDEX>(start + ((size_t{ 0 } - start) & (effective_alignment - 1)));
 
 			// Store the block's starting index immediately before
 			// the payload.
-			std::memcpy(data + payload_index - sizeof(INDEX), &current_index, sizeof(INDEX));
+			std::copy_n(reinterpret_cast<const std::byte*>(std::addressof(current_index)), sizeof(INDEX), data + payload_index - sizeof(INDEX));
 
 			// While allocated, Header::next identifies the payload.
 			header_at(current_index).previous = invalid_index;
@@ -293,17 +297,17 @@ namespace DSA {
 			return payload_index;
 		}
 
+		/// @brief Releases the allocation beginning at @p payload_index and coalesces its free buddies.
 		constexpr void deallocate(INDEX payload_index) noexcept {
 			const INDEX header_index = get_header_index(payload_index);
-			if (header_index == invalid_index)
-				return;
+			require(header_index != invalid_index);
 
 			size_t order = decode_order(block_states[block_slot(header_index)]);
 			INDEX current_index = header_index;
 
 			const INDEX maximum_order = get_maximum_order();
 			while (order < maximum_order) { // coallesce buddies
-				const INDEX buddy_index = static_cast<INDEX>(current_index ^ block_size(order));
+				const auto buddy_index = static_cast<INDEX>(current_index ^ block_size(order));
 
 				if (block_states[block_slot(buddy_index)] != encode_free(order))
 					break;
@@ -344,7 +348,7 @@ namespace DSA {
 			return std::countr_zero(Base::get_capacity());
 		}
 
-		[[nodiscard]] constexpr INDEX get_minimum_order() const noexcept {
+		[[nodiscard]] constexpr static INDEX get_minimum_order() noexcept {
 			return std::countr_zero(MINIMUM_BLOCK_SIZE);
 		}
 
@@ -352,16 +356,49 @@ namespace DSA {
 
 		template <typename T = void>
 		[[nodiscard]] constexpr T* get_pointer(INDEX index) noexcept {
-			return static_cast<T*>(Base::get_data() + index);
+			return reinterpret_cast<T*>(Base::get_data() + index);
 		}
 
 		template <typename T = void>
 		[[nodiscard]] constexpr const T* get_pointer(INDEX index) const noexcept {
-			return static_cast<const T*>(Base::get_data() + index);
+			return reinterpret_cast<const T*>(Base::get_data() + index);
 		}
 
 		[[nodiscard]] constexpr INDEX get_index(const void* pointer) const noexcept {
 			return static_cast<INDEX>(static_cast<const std::byte*>(pointer) - Base::get_data());
+		}
+
+		template <typename VALUE = int>
+		[[nodiscard]] static bool run_tests()
+			requires (!is_dynamic && std::is_nothrow_destructible_v<VALUE>
+				&& requires { VALUE{ 1 }; { VALUE{ 1 } == VALUE{ 1 } } -> std::convertible_to<bool>; })
+		{
+			BuddyArena arena;
+			if (!arena.could_allocate_with_alignment<VALUE>())
+				return false;
+
+			const INDEX first = arena.allocate<VALUE>();
+			const INDEX second = arena.allocate<int>();
+			if (first == invalid_index || second == invalid_index || first == second
+				|| arena.get_allocated_block_size(first) == 0 || !arena.owns(first)
+				|| arena.get_index(arena.get_pointer(first)) != first)
+				return false;
+
+			VALUE* const value = arena.get_pointer<VALUE>(first);
+			construct_at(value, VALUE{ 1 });
+			const bool valueMatches = *value == VALUE{ 1 }
+				&& reinterpret_cast<std::uintptr_t>(value) % alignof(VALUE) == 0;
+			destroy_at(value);
+			arena.deallocate(first);
+			if (!valueMatches || arena.get_allocated_block_size(first) != 0)
+				return false;
+
+			arena.deallocate(second);
+			const INDEX reused = arena.allocate<VALUE>();
+			if (reused != first)
+				return false;
+			arena.deallocate(reused);
+			return !arena.owns(arena.get_capacity()) && arena.get_allocated_block_size(reused) == 0;
 		}
 
 #pragma endregion

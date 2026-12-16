@@ -2,8 +2,16 @@
 
 #include "../Arenas/TrackedContainer.hpp"
 
+#include <utility>
+
 namespace DSA {
 
+	/**
+	 * @brief A deque that permits holes while preserving a circular front-to-back span.
+	 *
+	 * @tparam CONTAINER_POLICY Storage policy used for the elements.
+	 * @tparam T_ Element type; its destructor must not throw.
+	 */
 	template <concepts::ContainerPolicy CONTAINER_POLICY, typename T_>
 		requires std::is_nothrow_destructible_v<T_>
 	class SparseDeque : public TrackedContainer<CONTAINER_POLICY, T_> {
@@ -136,6 +144,7 @@ namespace DSA {
 		[[nodiscard]] constexpr INDEX add_back(const T& data)
 			noexcept (std::is_nothrow_copy_constructible_v<T>)
 		{
+			require(!is_full());
 			const INDEX index = back;
 
 			copy_construct_at(Base::get_data() + index, data);
@@ -151,9 +160,10 @@ namespace DSA {
 		[[nodiscard]] constexpr INDEX add_back(T&& data)
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
+			require(!is_full());
 			const INDEX index = back;
 
-			move_construct_at(Base::get_data() + index, data);
+			move_construct_at(Base::get_data() + index, std::move(data));
 			Base::track(index);
 
 			++Base::size;
@@ -166,6 +176,7 @@ namespace DSA {
 		[[nodiscard]] constexpr INDEX add_front(const T& data)
 			noexcept (std::is_nothrow_copy_constructible_v<T>)
 		{
+			require(!is_full());
 			const INDEX newFront = previous_index(front);
 
 			copy_construct_at(Base::get_data() + newFront, data);
@@ -181,9 +192,10 @@ namespace DSA {
 		[[nodiscard]] constexpr INDEX add_front(T&& data)
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
+			require(!is_full());
 			const INDEX newFront = previous_index(front);
 
-			move_construct_at(Base::get_data() + newFront, data);
+			move_construct_at(Base::get_data() + newFront, std::move(data));
 			Base::track(newFront);
 
 			front = newFront;
@@ -194,10 +206,13 @@ namespace DSA {
 		}
 
 		constexpr void remove(const INDEX index) noexcept {
+			require(Base::can_remove());
+			require(Base::is_tracking(index));
 			destroy_at(Base::get_data() + index);
 			Base::untrack(index);
 
-			if (--Base::get_size() == 0) {
+			Base::set_size(Base::get_size() - 1);
+			if (Base::get_size() == 0) {
 				span = 0;
 				front = back;
 				return;
@@ -208,6 +223,7 @@ namespace DSA {
 		}
 
 		constexpr void remove_front() noexcept {
+			require(Base::can_remove());
 			destroy_at(Base::get_data() + front);
 			Base::untrack(front);
 
@@ -219,6 +235,7 @@ namespace DSA {
 		}
 
 		constexpr void remove_back() noexcept {
+			require(Base::can_remove());
 			const INDEX index = previous_index(back);
 
 			destroy_at(Base::get_data() + index);
@@ -242,6 +259,7 @@ namespace DSA {
 		[[nodiscard]] constexpr T dequeue_front()
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
+			require(can_dequeue());
 			T data = std::move(Base::get(front));
 			remove_front();
 			return data;
@@ -250,13 +268,14 @@ namespace DSA {
 		[[nodiscard]] constexpr T dequeue_back()
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
+			require(can_dequeue());
 			T data = std::move(Base::get(previous_index(back)));
 			remove_back();
 			return data;
 		}
 
 		[[nodiscard]] constexpr bool can_enqueue(const INDEX count = 1)
-			noexcept (std::is_nothrow_move_constructible_v<T>)
+			noexcept (noexcept(Base::can_add(count)))
 		{
 			return Base::can_add(count);
 		}
@@ -270,7 +289,7 @@ namespace DSA {
 		[[nodiscard]] constexpr INDEX enqueue_back(T&& data)
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
-			return add_back(data);
+			return add_back(std::move(data));
 		}
 
 		[[nodiscard]] constexpr INDEX enqueue_front(const T& data)
@@ -282,7 +301,7 @@ namespace DSA {
 		[[nodiscard]] constexpr INDEX enqueue_front(T&& data)
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
-			return add_front(data);
+			return add_front(std::move(data));
 		}
 
 		[[nodiscard]] constexpr bool can_peek() const noexcept {
@@ -290,18 +309,22 @@ namespace DSA {
 		}
 
 		[[nodiscard]] constexpr T& peek_front() noexcept {
+			require(can_peek());
 			return Base::get(front);
 		}
 
 		[[nodiscard]] constexpr const T& peek_front() const noexcept {
+			require(can_peek());
 			return Base::get(front);
 		}
 
 		[[nodiscard]] constexpr T& peek_back() noexcept {
+			require(can_peek());
 			return Base::get(previous_index(back));
 		}
 
 		[[nodiscard]] constexpr const T& peek_back() const noexcept {
+			require(can_peek());
 			return Base::get(previous_index(back));
 		}
 
@@ -319,6 +342,42 @@ namespace DSA {
 		}
 
 #pragma endregion
+
+		[[nodiscard]] static bool run_tests()
+			requires (Base::is_dynamic
+				&& requires { T{ 1 }; { T{ 1 } == T{ 1 } } -> std::convertible_to<bool>; })
+		{
+			SparseDeque deque(8);
+			const INDEX first = deque.add_back(T{ 1 });
+			const INDEX hole = deque.add_back(T{ 2 });
+			[[maybe_unused]] const INDEX last = deque.add_back(T{ 3 });
+			deque.remove(hole);
+			if (deque.get_size() != 2 || deque.is_tracking(hole) || deque.peek_front() != T{ 1 })
+				return false;
+
+			const INDEX front = deque.enqueue_front(T{ 4 });
+			if (front != 7 || deque.peek_front() != T{ 4 } || deque.peek_back() != T{ 3 })
+				return false;
+			if (deque.dequeue_front() != T{ 4 } || deque.dequeue_back() != T{ 3 })
+				return false;
+			if (deque.peek_front() != T{ 1 } || deque.get_size() != 1)
+				return false;
+
+			deque.remove(first);
+			if (!deque.is_empty() || deque.can_dequeue())
+				return false;
+
+			[[maybe_unused]] const INDEX backIndex = deque.enqueue_back(T{ 5 });
+			[[maybe_unused]] const INDEX frontIndex = deque.enqueue_front(T{ 6 });
+			deque.empty();
+			if (!deque.is_empty() || deque.get_span() != 0)
+				return false;
+
+			deque.reserve(16);
+			deque.resize(12);
+			deque.shrink(8);
+			return deque.get_capacity() == 8;
+		}
 
 #pragma endregion
 

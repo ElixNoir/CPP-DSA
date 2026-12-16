@@ -110,14 +110,14 @@ namespace DSA {
 
             return std::visit(overloaded{
                 [&](const NumberNode& node) { return node.value == std::get<NumberNode>(nodes[b]).value; },
-                [&](const VariableNode& node) { return node.symbolIndex == std::get<VariableNode>(nodes[b]).symbol; },
+                [&](const VariableNode& node) { return node.symbolIndex == std::get<VariableNode>(nodes[b]).symbolIndex; },
                 [&](const UnaryNode& node) {
                     const auto&[op, operand] = std::get<UnaryNode>(nodes[b]);
-                    return node.op == op && is_same_expr(node.operand, operand);
+                    return node.op == op && is_same_expression(node.operand, operand);
                 },
                 [&](const BinaryNode& node) {
                     const auto&[op, lhs, rhs] = std::get<BinaryNode>(nodes[b]);
-                    return node.op == op && is_same_expr(node.lhs, lhs) && is_same_expr(node.rhs, rhs);
+                    return node.op == op && is_same_expression(node.lhs, lhs) && is_same_expression(node.rhs, rhs);
                 },
                 [](const auto&) { return false; } // Assignments/blocks have side effects
             }, nodes[a]);
@@ -190,7 +190,7 @@ namespace DSA {
 
         [[nodiscard]] constexpr INDEX make_block() {
             const auto start = static_cast<uint32_t>(stmt_list.get_size());
-            stmt_list.add_many(stmt_list.end(), stmt_cache.begin(), stmt_cache.end());
+            stmt_list.add_many(stmt_cache.begin(), stmt_cache.end());
             const INDEX index = nodes.get_size();
             if constexpr (nodes.is_dynamic)
                 if (!nodes.can_add())
@@ -227,24 +227,24 @@ namespace DSA {
                     const double right = evaluate(node.rhs, environment);
                     switch (node.op) { // Arithmetic & logical operators
                         case BinaryOp::Add: return left + right;
-                        case BinaryOp::Sub: return left - right;
-                        case BinaryOp::Mul: return left * right;
-                        case BinaryOp::Div:
+                        case BinaryOp::Subtract: return left - right;
+                        case BinaryOp::Multiply: return left * right;
+                        case BinaryOp::Divide:
                             if (right == 0.0)
                                 throw std::runtime_error("Division by zero");
                             return left / right;
-                        case BinaryOp::Eq: return (left == right) ? 1.0 : 0.0;
-                        case BinaryOp::Neq: return (left != right) ? 1.0 : 0.0;
-                        case BinaryOp::Lt: return (left <  right) ? 1.0 : 0.0;
-                        case BinaryOp::Le: return (left <= right) ? 1.0 : 0.0;
-                        case BinaryOp::Gt: return (left >  right) ? 1.0 : 0.0;
-                        case BinaryOp::Ge: return (left >= right) ? 1.0 : 0.0;
+                        case BinaryOp::Equal: return (left == right) ? 1.0 : 0.0;
+                        case BinaryOp::NotEqual: return (left != right) ? 1.0 : 0.0;
+                        case BinaryOp::LessThan: return (left <  right) ? 1.0 : 0.0;
+                        case BinaryOp::LessThanOrEqual: return (left <= right) ? 1.0 : 0.0;
+                        case BinaryOp::GreaterThan: return (left >  right) ? 1.0 : 0.0;
+                        case BinaryOp::GreaterThanOrEqual: return (left >= right) ? 1.0 : 0.0;
                         default: return 0.0;
                     }
                 },
                 [this, &environment](const AssignNode& node) -> double {
                     const double value = evaluate(node.rhs, environment);
-                    environment[node.symbol] = value;
+                    environment[node.symbolIndex] = value;
                     return value;
                 },
                 [this, &environment](const BlockNode& node) -> double {
@@ -299,18 +299,18 @@ namespace DSA {
                     if (left && right) {
                         switch (node.op) {
                             case BinaryOp::Add: return make_number(*left + *right);
-                            case BinaryOp::Sub: return make_number(*left - *right);
-                            case BinaryOp::Mul: return make_number(*left * *right);
-                            case BinaryOp::Div:
+                            case BinaryOp::Subtract: return make_number(*left - *right);
+                            case BinaryOp::Multiply: return make_number(*left * *right);
+                            case BinaryOp::Divide:
                                 if (*right == 0.0)
                                     throw std::runtime_error("Division by zero in simplify()");
                                 return make_number(*left / *right);
-                            case BinaryOp::Eq: return make_number((*left == *right) ? 1.0 : 0.0);
-                            case BinaryOp::Neq: return make_number((*left != *right) ? 1.0 : 0.0);
-                            case BinaryOp::Lt: return make_number((*left <  *right) ? 1.0 : 0.0);
-                            case BinaryOp::Le: return make_number((*left <= *right) ? 1.0 : 0.0);
-                            case BinaryOp::Gt: return make_number((*left >  *right) ? 1.0 : 0.0);
-                            case BinaryOp::Ge: return make_number((*left >= *right) ? 1.0 : 0.0);
+                            case BinaryOp::Equal: return make_number((*left == *right) ? 1.0 : 0.0);
+                            case BinaryOp::NotEqual: return make_number((*left != *right) ? 1.0 : 0.0);
+                            case BinaryOp::LessThan: return make_number((*left <  *right) ? 1.0 : 0.0);
+                            case BinaryOp::LessThanOrEqual: return make_number((*left <= *right) ? 1.0 : 0.0);
+                            case BinaryOp::GreaterThan: return make_number((*left >  *right) ? 1.0 : 0.0);
+                            case BinaryOp::GreaterThanOrEqual: return make_number((*left >= *right) ? 1.0 : 0.0);
                             case BinaryOp::LogicalAnd: return make_number((is_truthy(*left) && is_truthy(*right)) ? 1.0 : 0.0);
                             case BinaryOp::LogicalOr: return make_number((is_truthy(*left) || is_truthy(*right)) ? 1.0 : 0.0);
                             default:;
@@ -324,20 +324,20 @@ namespace DSA {
                             if (is_zero(right)) return lhs; // x + 0 -> x
                             if (is_zero(left)) return rhs; // 0 + x -> x
                             break;
-                        case BinaryOp::Sub:
+                        case BinaryOp::Subtract:
                             if (is_zero(right)) return lhs; // x - 0 -> x
                             if (is_zero(left)) return make_unary(UnaryOp::Negate, rhs); // 0 - x -> -x
-                            if (is_same_expr(lhs, rhs)) return make_number(0.0); // x - x -> 0
+                            if (is_same_expression(lhs, rhs)) return make_number(0.0); // x - x -> 0
                             break;
-                        case BinaryOp::Mul:
+                        case BinaryOp::Multiply:
                             if (is_zero(left) || is_zero(right)) return make_number(0.0); // x * 0 -> 0
                             if (is_one(right)) return lhs; // x * 1 -> x
                             if (is_one(left)) return rhs; // 1 * x -> x
                             break;
-                        case BinaryOp::Div:
+                        case BinaryOp::Divide:
                             if (is_zero(left)) return make_number(0.0); // 0 / x -> 0
                             if (is_one(right)) return lhs; // x / 1 -> x
-                            if (is_same_expr(lhs, rhs)) return make_number(1.0); // x / x -> 1
+                            if (is_same_expression(lhs, rhs)) return make_number(1.0); // x / x -> 1
                             break;
 
                         // 3. Logical Short-Circuit & Reflexive Identities
@@ -345,23 +345,23 @@ namespace DSA {
                             if (left && !is_truthy(*left)) return make_number(0.0); // 0 && x -> 0
                             if (right && !is_truthy(*right)) return make_number(0.0); // x && 0 -> 0
                             if (left && is_truthy(*left)) return rhs; // 1 && x -> x (preserves truthiness)
-                            if (is_same_expr(lhs, rhs)) return lhs; // x && x -> x
+                            if (is_same_expression(lhs, rhs)) return lhs; // x && x -> x
                             break;
                         case BinaryOp::LogicalOr:
                             if (left && is_truthy(*left)) return make_number(1.0); // 1 || x -> 1
                             if (right && is_truthy(*right)) return make_number(1.0); // x || 1 -> 1
                             if (left && !is_truthy(*left)) return rhs; // 0 || x -> x
-                            if (is_same_expr(lhs, rhs)) return lhs; // x || x -> x
+                            if (is_same_expression(lhs, rhs)) return lhs; // x || x -> x
                             break;
-                        case BinaryOp::Eq:
-                        case BinaryOp::Le:
-                        case BinaryOp::Ge:
-                            if (is_same_expr(lhs, rhs)) return make_number(1.0); // x == x -> 1
+                        case BinaryOp::Equal:
+                        case BinaryOp::LessThanOrEqual:
+                        case BinaryOp::GreaterThanOrEqual:
+                            if (is_same_expression(lhs, rhs)) return make_number(1.0); // x == x -> 1
                             break;
-                        case BinaryOp::Neq:
-                        case BinaryOp::Lt:
-                        case BinaryOp::Gt:
-                            if (is_same_expr(lhs, rhs)) return make_number(0.0); // x != x -> 0
+                        case BinaryOp::NotEqual:
+                        case BinaryOp::LessThan:
+                        case BinaryOp::GreaterThan:
+                            if (is_same_expression(lhs, rhs)) return make_number(0.0); // x != x -> 0
                             break;
                         default:;
                     }
@@ -372,11 +372,11 @@ namespace DSA {
                     // Record compile-time constant value if this is a const binding
                     if (node.is_const_decl) {
                         if (const double* value = as_const(rhs)) {
-                            symbols[node.symbol].has_const_value = true;
-                            symbols[node.symbol].const_value = *value;
+                            symbols[node.symbolIndex].has_const_value = true;
+                            symbols[node.symbolIndex].const_value = *value;
                         }
                     }
-                    return (rhs == node.rhs) ? index : make_assign(node.symbol, rhs, node.is_const_decl);
+                    return (rhs == node.rhs) ? index : make_assign(node.symbolIndex, rhs, node.is_const_decl);
                 },
                 [this, index, &symbols](const BlockNode& node) -> INDEX {
                     bool changed = false;
@@ -390,10 +390,44 @@ namespace DSA {
                                 stmt_cache.expand();
                         stmt_cache.push(optSTMT);
                     }
-                    return changed ? make_block(stmt_cache) : index;
+                    return changed ? make_block() : index;
                 }}, n);
 #pragma endregion
         }
+
+#pragma region Testing
+
+        [[nodiscard]] static bool run_tests() {
+            AbstractSyntaxTree tree(16);
+            Stack<CONTAINER_POLICY, double> environment(4);
+            Stack<CONTAINER_POLICY, SymbolInfo> symbols(4);
+            environment.push(0.0);
+
+            const INDEX two = tree.make_number(2.0);
+            const INDEX three = tree.make_number(3.0);
+            const INDEX sum = tree.make_binary(BinaryOp::Add, two, three);
+            if (const INDEX negated = tree.make_unary(UnaryOp::Negate, two);
+                tree.evaluate(sum, environment) != 5.0 || tree.evaluate(negated, environment) != -2.0)
+                return false;
+
+            if (const INDEX simplified = tree.simplify(sum, symbols);
+                tree.evaluate(simplified, environment) != 5.0)
+                return false;
+
+            const INDEX variable = tree.make_variable(0);
+            const INDEX assignment = tree.make_assign(0, sum, true);
+            if (tree.evaluate(assignment, environment) != 5.0 || environment[0] != 5.0)
+                return false;
+            symbols.push(SymbolInfo{});
+            [[maybe_unused]] const INDEX simplifiedAssignment = tree.simplify(assignment, symbols);
+
+            tree.stmt_cache.push(assignment);
+            const INDEX block = tree.make_block();
+            return tree.evaluate(block, environment) == 5.0
+                && tree.evaluate(variable, environment) == 5.0;
+        }
+
+#pragma endregion
 
 #pragma endregion
 

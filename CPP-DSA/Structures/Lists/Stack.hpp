@@ -2,8 +2,16 @@
 
 #include "General/Collection.hpp"
 
+#include <memory>
+
 namespace DSA {
 
+	/**
+	 * @brief A last-in, first-out collection backed by a container storage policy.
+	 *
+	 * @tparam CONTAINER_POLICY Storage policy used for stack elements.
+	 * @tparam T_ Element type; its destructor must not throw.
+	 */
 	template <concepts::ContainerPolicy CONTAINER_POLICY, typename T_>
 		requires std::is_nothrow_destructible_v<T_>
 	class Stack : public Collection<CONTAINER_POLICY, T_> {
@@ -33,40 +41,47 @@ namespace DSA {
 		constexpr void add(const T& value)
 			noexcept (std::is_nothrow_copy_constructible_v<T>)
 		{
+			require(Base::can_add());
 			copy_construct_at(Base::get_data() + Base::get_size(), value);
-			++Base::size;
+			Base::set_size(Base::get_size() + 1);
 		}
 
 		constexpr void add(T&& value)
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
-			move_construct_at(Base::get_data() + Base::get_size(), value);
-			++Base::size;
+			require(Base::can_add());
+			move_construct_at(Base::get_data() + Base::get_size(), std::move(value));
+			Base::set_size(Base::get_size() + 1);
 		}
 
 		template <concepts::InputIterator<T> ITERATOR>
 		constexpr void add_many(ITERATOR begin, const INDEX count)
-			noexcept (is_move_iterator_v<ITERATOR>
-				? std::is_nothrow_move_constructible_v<T>
-				: std::is_nothrow_copy_constructible_v<T>)
+			noexcept (std::is_nothrow_copy_constructible_v<ITERATOR>
+				&& std::is_nothrow_copy_assignable_v<ITERATOR>
+				&& noexcept(begin++)
+				&& noexcept(++begin)
+				&& noexcept(*begin)
+				&& (is_move_iterator_v<ITERATOR>
+					? std::is_nothrow_move_constructible_v<T>
+					: std::is_nothrow_copy_constructible_v<T>))
 		{
+			require(Base::can_add(count));
 			if constexpr (is_move_iterator_v<ITERATOR>) {
 				T* const address = Base::get_data() + Base::get_size();
 				move_construct_range(address, address + count, begin);
-				Base::size += count;
+				Base::set_size(Base::get_size() + count);
 			}
 			else {
 				T* const address = Base::get_data() + Base::get_size();
 				copy_construct_range(address, address + count, begin);
-				Base::size += count;
+				Base::set_size(Base::get_size() + count);
 			}
 		}
 
 		template <concepts::InputIterator<T> ITERATOR>
 		constexpr void add_many(ITERATOR begin, const ITERATOR end)
-			noexcept (is_move_iterator_v<ITERATOR>
-				? std::is_nothrow_move_constructible_v<T>
-				: std::is_nothrow_copy_constructible_v<T>)
+			noexcept (noexcept(std::distance(begin, end))
+				&& noexcept(add_many(begin, std::distance(begin, end))))
 		{
 			add_many(begin, std::distance(begin, end));
 		}
@@ -75,29 +90,33 @@ namespace DSA {
 		constexpr void emplace(ARGUMENTS&&... arguments)
 			noexcept (std::is_nothrow_constructible_v<T, ARGUMENTS...>)
 		{
+			require(Base::can_add());
 			construct_at<T>(Base::get_data() + Base::get_size(), std::forward<ARGUMENTS>(arguments)...);
-			++Base::size;
+			Base::set_size(Base::get_size() + 1);
 		}
 
 		template <typename... ARGUMENTS>
 		constexpr void emplace_many(ARGUMENTS&&... arguments, const INDEX count)
 			noexcept (std::is_nothrow_constructible_v<T, ARGUMENTS...>)
 		{
+			require(Base::can_add(count));
 			T* const data = Base::get_data();
 			const INDEX size = Base::get_size();
 			for (INDEX index = size; index < count + size; ++index)
 				construct_at<T>(data + index, std::forward<ARGUMENTS>(arguments)...);
-			Base::set_size(count + size);
+			Base::set_size(size + count);
 		}
 
 		constexpr void remove() noexcept {
+			require(Base::can_remove());
 			destroy_at(Base::get_data() + --Base::size);
 		}
 
 		constexpr void remove_many(const INDEX count) noexcept {
+			require(Base::can_remove(count));
 			T* const address = Base::get_data() + Base::get_size();
 			destroy_range<Direction::Backward>(address - count, address);
-			Base::size -= count;
+			Base::set_size(Base::get_size() - count);
 		}
 
 #pragma endregion
@@ -109,18 +128,22 @@ namespace DSA {
 		}
 
 		[[nodiscard]] constexpr T& peek() noexcept {
+			require(can_peek());
 			return Base::get(Base::get_size() - 1);
 		}
 
 		[[nodiscard]] constexpr const T& peek() const noexcept {
+			require(can_peek());
 			return Base::get(Base::get_size() - 1);
 		}
 
 		[[nodiscard]] constexpr T* peek(const INDEX count) noexcept {
+			require(Base::can_remove(count));
 			return Base::get_data() + Base::get_size() - count;
 		}
 
 		[[nodiscard]] constexpr const T* peek(const INDEX count) const noexcept {
+			require(Base::can_remove(count));
 			return Base::get_data() + Base::get_size() - count;
 		}
 
@@ -131,19 +154,21 @@ namespace DSA {
 		[[nodiscard]] constexpr T pop() 
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
+			require(Base::can_remove());
 			T* const address = Base::get_data() + --Base::size;
 			T data = std::move(*address);
-			destroy_at(address);
+			Memory::destroy_at(address);
 			return data;
 		}
 
 		constexpr void pop_many(T* const destination, const INDEX count)
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
+			require(Base::can_remove(count));
 			T* const address = Base::get_data() + Base::get_size() - count;
-			move_construct_range<Direction::Backward>(destination, destination + count, address);
-			destroy_range<Direction::Backward>(address, address + count);
-			Base::size -= count;
+			move_construct_range(destination, destination + count, address);
+			destroy_range(address, address + count);
+			Base::set_size(Base::get_size() - count);
 		}
 
 		[[nodiscard]] constexpr bool can_push(const INDEX count = 1) const noexcept {
@@ -159,7 +184,7 @@ namespace DSA {
 		constexpr void push(T&& value)
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
-			add(value);
+			add(std::move(value));
 		}
 
 		template <concepts::InputIterator<T> ITERATOR>
@@ -173,6 +198,7 @@ namespace DSA {
 
 #pragma region Iteration
 
+		/// @brief Pointer-like iterator over elements in the stack.
 		template <typename T>
 		class StackIterator {
 		public:
@@ -191,7 +217,7 @@ namespace DSA {
 
 		#pragma region Properties
 
-			T* address;
+			T* address = nullptr;
 
 		#pragma endregion
 
@@ -199,31 +225,42 @@ namespace DSA {
 
 		#pragma region Constructors & Destructors
 
-			explicit StackIterator(T* address) : address(address) {}
+			constexpr StackIterator() noexcept = default;
+			constexpr explicit StackIterator(T* address) noexcept : address(address) {}
 
 		#pragma endregion
 
 		#pragma region Operators
 
-			T& operator*() const noexcept {
+			constexpr T& operator*() const noexcept {
 				return *address;
 			}
 
-			T* operator->() const noexcept {
+			constexpr T* operator->() const noexcept {
 				return address;
 			}
 
-			StackIterator<T>& operator++() noexcept {
+			constexpr StackIterator<T>& operator++() noexcept {
 				++address;
 				return *this;
 			}
 
-			StackIterator<T>& operator--() noexcept {
+			constexpr StackIterator<T> operator++(int) noexcept {
+				StackIterator<T> previous = *this;
+				++*this;
+				return previous;
+			}
+
+			constexpr StackIterator<T>& operator--() noexcept {
 				--address;
 				return *this;
 			}
 
-			bool operator!=(const StackIterator<T>& other) const noexcept {
+			constexpr bool operator==(const StackIterator<T>& other) const noexcept {
+				return address == other.address;
+			}
+
+			constexpr bool operator!=(const StackIterator<T>& other) const noexcept {
 				return address != other.address;
 			}
 
@@ -247,15 +284,62 @@ namespace DSA {
 			return StackIterator<const T>(Base::get_data() + Base::get_size());
 		}
 
-		constexpr StackIterator<T> iterator_at(INDEX index) noexcept {
+		constexpr StackIterator<T> iterator_at(const INDEX index) noexcept {
 			return StackIterator<T>(Base::get_data() + index);
 		}
 
-		constexpr StackIterator<const T> iterator_at(INDEX index) const noexcept {
+		constexpr StackIterator<const T> iterator_at(const INDEX index) const noexcept {
 			return StackIterator<const T>(Base::get_data() + index);
 		}
 
 #pragma endregion
+
+		[[nodiscard]] static bool run_tests()
+			requires requires { T{ 1 }; { T{ 1 } == T{ 1 } } -> std::convertible_to<bool>; }
+		{
+			Stack stack;
+			if constexpr (Base::is_dynamic)
+				stack.grow(8);
+
+			stack.add(T{ 1 });
+			stack.emplace(2);
+			if (stack.get_size() != 2 || stack.peek() != T{ 2 } || stack.peek(2)[0] != T{ 1 })
+				return false;
+
+			stack.remove();
+			stack.push(T{ 3 });
+			if (stack.pop() != T{ 3 })
+				return false;
+
+			const T source[]{ T{ 4 }, T{ 5 } };
+			stack.add_many(source, 2);
+			if (stack.get_size() != 3 || *stack.begin() != T{ 1 })
+				return false;
+
+			std::allocator<T> allocator;
+			T* const destination = allocator.allocate(2);
+			stack.pop_many(destination, 2);
+			const bool poppedValuesMatch = destination[0] == T{ 4 } && destination[1] == T{ 5 };
+			std::destroy_n(destination, 2);
+			allocator.deallocate(destination, 2);
+			if (!poppedValuesMatch)
+				return false;
+
+			stack.push_many(source, 2);
+			stack.remove_many(2);
+			stack.remove();
+			if (!stack.is_empty())
+				return false;
+
+			if constexpr (Base::is_dynamic) {
+				stack.reserve(16);
+				stack.resize(12);
+				stack.shrink(8);
+				if (stack.get_capacity() != 8 || !stack.is_empty())
+					return false;
+			}
+			return true;
+		}
 
 #pragma region Operators
 

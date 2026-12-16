@@ -4,6 +4,7 @@
 #include "repeat.hpp"
 #include "../../Utilities/Traits.hpp"
 
+#include <algorithm>
 #include <concepts>
 #include <memory>
 
@@ -144,13 +145,27 @@ namespace Algorithms::Memory {
 
 #pragma endregion
 
+#pragma region Copy Assign
+
+	template <typename T>
+	constexpr void copy_assign_at(T* const destination, const T& source)
+	noexcept (std::is_nothrow_copy_assignable_v<T> || std::is_trivially_copyable_v<T>) {
+		if constexpr (std::is_trivially_copyable_v<T>)
+			std::copy_n(reinterpret_cast<const std::byte*>(std::addressof(source)), sizeof(T), reinterpret_cast<std::byte*>(destination));
+		else {
+			ASSERT_COPY_ASSIGNABLE(T);
+			*destination = source;
+		}
+	}
+
+#pragma endregion
+
 #pragma region Copy Construct
 
 	template <typename T>
 	constexpr void copy_construct_at(T* const destination, const T& source)
-		noexcept(std::is_nothrow_copy_constructible_v<T>
-		         || std::is_trivially_copy_constructible_v<T>)
-	{
+	noexcept(std::is_nothrow_copy_constructible_v<T> || std::is_trivially_copy_constructible_v<T>) {
+		ASSERT_COPY_CONSTRUCTIBLE(T);
 		construct_at(destination, source);
 	}
 
@@ -165,13 +180,23 @@ namespace Algorithms::Memory {
 		requires (DIRECTION == Direction::Forward || std::bidirectional_iterator<DESTINATION_ITERATOR>)
 	constexpr void copy_construct_range(DESTINATION_ITERATOR begin, DESTINATION_ITERATOR end, SOURCE_ITERATOR sourceBegin)
 		noexcept (std::is_nothrow_copy_constructible_v<std::iter_value_t<DESTINATION_ITERATOR>>
-		          && (DIRECTION == Direction::Forward ? noexcept(++begin) : noexcept(--end)))
+			&& std::is_nothrow_default_constructible_v<DESTINATION_ITERATOR>
+			&& std::is_nothrow_copy_constructible_v<DESTINATION_ITERATOR>
+			&& std::is_nothrow_copy_assignable_v<DESTINATION_ITERATOR>
+			&& noexcept(*begin)
+			&& noexcept(begin++)
+			&& noexcept(*sourceBegin)
+			&& noexcept(sourceBegin++)
+			&& (DIRECTION == Direction::Forward ? noexcept(++begin) : noexcept(--end)))
 	{
 		using T = std::iter_value_t<DESTINATION_ITERATOR>;
 
-		if constexpr (std::contiguous_iterator<DESTINATION_ITERATOR> && std::is_trivially_copy_constructible_v<T>) {
+		if constexpr (std::contiguous_iterator<DESTINATION_ITERATOR> && std::contiguous_iterator<SOURCE_ITERATOR>
+			&& std::is_trivially_copy_constructible_v<T>) {
 			if (begin != end)
-				std::memcpy(begin + !DESTINATION_LEFT_INCLUSIVE, sourceBegin + !SOURCE_LEFT_INCLUSIVE, (end - begin) * sizeof(T));
+				std::copy_n(reinterpret_cast<const std::byte*>(std::to_address(sourceBegin + !SOURCE_LEFT_INCLUSIVE)),
+					(end - begin) * sizeof(T),
+					reinterpret_cast<std::byte*>(std::to_address(begin + !DESTINATION_LEFT_INCLUSIVE)));
 		}
 		else {
 			if constexpr (!SOURCE_LEFT_INCLUSIVE) {
@@ -259,6 +284,14 @@ namespace Algorithms::Memory {
 #pragma region Destroy
 
 	template <typename T>
+		requires (!std::is_pointer_v<T>)
+	constexpr void destroy_at(T& address)
+		noexcept (std::is_nothrow_destructible_v<T>)
+	{
+		std::destroy_at(&address);
+	}
+
+	template <typename T>
 	constexpr void destroy_at(T* const address)
 		noexcept (std::is_nothrow_destructible_v<T>)
 	{
@@ -321,13 +354,13 @@ namespace Algorithms::Memory {
 
 	template <typename T>
 	constexpr void move_assign_at(T* const destination, T& source)
-		noexcept (std::is_nothrow_move_assignable_v<T>
-				  || std::is_trivially_copyable_v<T>)
-	{
+	noexcept (std::is_nothrow_move_assignable_v<T> || std::is_trivially_copyable_v<T>) {
 		if constexpr (std::is_trivially_copyable_v<T>)
-			std::memcpy(destination, &source, sizeof(T));
-		else
+			std::copy_n(reinterpret_cast<const std::byte*>(std::addressof(source)), sizeof(T), reinterpret_cast<std::byte*>(destination));
+		else {
+			ASSERT_MOVE_ASSIGNABLE(T);
 			*destination = std::move(source);
+		}
 	}
 
 	template <
@@ -341,13 +374,23 @@ namespace Algorithms::Memory {
 		requires (DIRECTION == Direction::Forward || std::bidirectional_iterator<DESTINATION_ITERATOR>)
 	constexpr void move_assign_range(DESTINATION_ITERATOR begin, DESTINATION_ITERATOR end, SOURCE_ITERATOR sourceBegin)
 		noexcept (std::is_nothrow_move_assignable_v<std::iter_value_t<DESTINATION_ITERATOR>>
-		          && (DIRECTION == Direction::Forward ? noexcept(++begin) : noexcept(--end)))
+			&& std::is_nothrow_default_constructible_v<DESTINATION_ITERATOR>
+			&& std::is_nothrow_copy_constructible_v<DESTINATION_ITERATOR>
+			&& std::is_nothrow_copy_assignable_v<DESTINATION_ITERATOR>
+			&& noexcept(*begin)
+			&& noexcept(begin++)
+			&& noexcept(*sourceBegin)
+			&& noexcept(sourceBegin++)
+			&& (DIRECTION == Direction::Forward ? noexcept(++begin) : noexcept(--end)))
 	{
 		using T = std::iter_value_t<DESTINATION_ITERATOR>;
 
-		if constexpr (std::contiguous_iterator<DESTINATION_ITERATOR> && std::is_trivially_move_assignable_v<T>) {
+		if constexpr (std::contiguous_iterator<DESTINATION_ITERATOR> && std::contiguous_iterator<SOURCE_ITERATOR>
+			&& std::is_trivially_move_assignable_v<T>) {
 			if (begin != end)
-				std::memcpy(begin + !DESTINATION_LEFT_INCLUSIVE, sourceBegin + !SOURCE_LEFT_INCLUSIVE, (end - begin) * sizeof(T));
+				std::copy_n(reinterpret_cast<const std::byte*>(std::to_address(sourceBegin + !SOURCE_LEFT_INCLUSIVE)),
+					(end - begin) * sizeof(T),
+					reinterpret_cast<std::byte*>(std::to_address(begin + !DESTINATION_LEFT_INCLUSIVE)));
 		}
 		else {
 			if constexpr (!SOURCE_LEFT_INCLUSIVE) {
@@ -434,15 +477,16 @@ namespace Algorithms::Memory {
 
 #pragma region Move Construct
 
-	template <typename T>
-	constexpr void move_construct_at(T* const destination, T& source)
-		noexcept (std::is_nothrow_move_constructible_v<T>
-		          || std::is_trivially_copyable_v<T>)
-	{
+	template <typename T, typename SOURCE>
+		requires std::same_as<T, std::remove_cvref_t<SOURCE>>
+	constexpr void move_construct_at(T* const destination, SOURCE&& source)
+	noexcept (std::is_nothrow_move_constructible_v<T> || std::is_trivially_copyable_v<T>) {
 		if constexpr (std::is_trivially_copyable_v<T>)
-			std::memcpy(destination, &source, sizeof(T));
-		else
-			construct_at(destination, std::move(source));
+			std::copy_n(reinterpret_cast<const std::byte*>(std::addressof(source)), sizeof(T), reinterpret_cast<std::byte*>(destination));
+		else {
+			ASSERT_MOVE_CONSTRUCTIBLE(T);
+			construct_at(destination, std::forward<SOURCE>(source));
+		}
 	}
 
 	template <
@@ -456,13 +500,23 @@ namespace Algorithms::Memory {
 		requires (DIRECTION == Direction::Forward || std::bidirectional_iterator<DESTINATION_ITERATOR>)
 	constexpr void move_construct_range(DESTINATION_ITERATOR begin, DESTINATION_ITERATOR end, SOURCE_ITERATOR sourceBegin)
 		noexcept (std::is_nothrow_move_constructible_v<std::iter_value_t<DESTINATION_ITERATOR>>
-		          && (DIRECTION == Direction::Forward ? noexcept(++begin) : noexcept(--end)))
+			&& std::is_nothrow_default_constructible_v<DESTINATION_ITERATOR>
+			&& std::is_nothrow_copy_constructible_v<DESTINATION_ITERATOR>
+			&& std::is_nothrow_copy_assignable_v<DESTINATION_ITERATOR>
+			&& noexcept(*begin)
+			&& noexcept(begin++)
+			&& noexcept(*sourceBegin)
+			&& noexcept(sourceBegin++)
+			&& (DIRECTION == Direction::Forward ? noexcept(++begin) : noexcept(--end)))
 	{
 		using T = std::iter_value_t<DESTINATION_ITERATOR>;
 
-		if constexpr (std::contiguous_iterator<DESTINATION_ITERATOR> && std::is_trivially_move_constructible_v<T>) {
+		if constexpr (std::contiguous_iterator<DESTINATION_ITERATOR> && std::contiguous_iterator<SOURCE_ITERATOR>
+			&& std::is_trivially_copyable_v<T>) {
 			if (begin != end)
-				std::memcpy(begin + !DESTINATION_LEFT_INCLUSIVE, sourceBegin + !SOURCE_LEFT_INCLUSIVE, (end - begin) * sizeof(T));
+				std::copy_n(reinterpret_cast<const std::byte*>(std::to_address(sourceBegin + !SOURCE_LEFT_INCLUSIVE)),
+					(end - begin) * sizeof(T),
+					reinterpret_cast<std::byte*>(std::to_address(begin + !DESTINATION_LEFT_INCLUSIVE)));
 		}
 		else {
 			if constexpr (!SOURCE_LEFT_INCLUSIVE) {
@@ -549,13 +603,15 @@ namespace Algorithms::Memory {
 
 #pragma region Reconstruct
 
-	template <typename T>
-	constexpr void reconstruct_at(T* const destination, T& source)
+	template <typename T, typename SOURCE>
+		requires (std::same_as<T, std::remove_cvref_t<SOURCE>>
+			&& !std::is_const_v<std::remove_reference_t<SOURCE>>)
+	constexpr void reconstruct_at(T* const destination, SOURCE&& source)
 		noexcept (std::is_nothrow_move_constructible_v<T>
 		          || std::is_trivially_copyable_v<T>)
 	{
-		move_construct_at(destination, std::move(source));
-		destroy_at(&source);
+		move_construct_at(destination, std::forward<SOURCE>(source));
+		destroy_at(std::addressof(source));
 	}
 
 	template <
@@ -569,13 +625,23 @@ namespace Algorithms::Memory {
 		requires (DIRECTION == Direction::Forward || std::bidirectional_iterator<DESTINATION_ITERATOR>)
 	constexpr void reconstruct_range(DESTINATION_ITERATOR begin, DESTINATION_ITERATOR end, SOURCE_ITERATOR sourceBegin)
 		noexcept (std::is_nothrow_move_constructible_v<std::iter_value_t<DESTINATION_ITERATOR>>
-		          && (DIRECTION == Direction::Forward ? noexcept(++begin) : noexcept(--end)))
+			&& std::is_nothrow_default_constructible_v<DESTINATION_ITERATOR>
+			&& std::is_nothrow_copy_constructible_v<DESTINATION_ITERATOR>
+			&& std::is_nothrow_copy_assignable_v<DESTINATION_ITERATOR>
+			&& noexcept(*begin)
+			&& noexcept(begin++)
+			&& noexcept(*sourceBegin)
+			&& noexcept(sourceBegin++)
+			&& (DIRECTION == Direction::Forward ? noexcept(++begin) : noexcept(--end)))
 	{
 		using T = std::iter_value_t<DESTINATION_ITERATOR>;
 
-		if constexpr (std::contiguous_iterator<DESTINATION_ITERATOR> && std::is_trivially_move_constructible_v<T>) {
+		if constexpr (std::contiguous_iterator<DESTINATION_ITERATOR> && std::contiguous_iterator<SOURCE_ITERATOR>
+			&& std::is_trivially_copyable_v<T> && std::is_trivially_destructible_v<T>) {
 			if (begin != end)
-				std::memcpy(begin + !DESTINATION_LEFT_INCLUSIVE, sourceBegin + !SOURCE_LEFT_INCLUSIVE, (end - begin) * sizeof(T));
+				std::copy_n(reinterpret_cast<const std::byte*>(std::to_address(sourceBegin + !SOURCE_LEFT_INCLUSIVE)),
+					(end - begin) * sizeof(T),
+					reinterpret_cast<std::byte*>(std::to_address(begin + !DESTINATION_LEFT_INCLUSIVE)));
 		}
 		else {
 			if constexpr (!SOURCE_LEFT_INCLUSIVE) {
@@ -683,13 +749,23 @@ namespace Algorithms::Memory {
 		requires (DIRECTION == Direction::Forward || std::bidirectional_iterator<DESTINATION_ITERATOR>)
 	constexpr void replace_range(DESTINATION_ITERATOR begin, DESTINATION_ITERATOR end, SOURCE_ITERATOR sourceBegin)
 		noexcept (std::is_nothrow_move_constructible_v<std::iter_value_t<DESTINATION_ITERATOR>>
-		          && (DIRECTION == Direction::Forward ? noexcept(++begin) : noexcept(--end)))
+			&& std::is_nothrow_default_constructible_v<DESTINATION_ITERATOR>
+			&& std::is_nothrow_copy_constructible_v<DESTINATION_ITERATOR>
+			&& std::is_nothrow_copy_assignable_v<DESTINATION_ITERATOR>
+			&& noexcept(*begin)
+			&& noexcept(begin++)
+			&& noexcept(*sourceBegin)
+			&& noexcept(sourceBegin++)
+			&& (DIRECTION == Direction::Forward ? noexcept(++begin) : noexcept(--end)))
 	{
 		using T = std::iter_value_t<DESTINATION_ITERATOR>;
 
-		if constexpr (std::contiguous_iterator<DESTINATION_ITERATOR> && std::is_trivially_move_constructible_v<T>) {
+		if constexpr (std::contiguous_iterator<DESTINATION_ITERATOR> && std::contiguous_iterator<SOURCE_ITERATOR>
+			&& std::is_trivially_copyable_v<T> && std::is_trivially_destructible_v<T>) {
 			if (begin != end)
-				std::memcpy(begin + !DESTINATION_LEFT_INCLUSIVE, sourceBegin + !SOURCE_LEFT_INCLUSIVE, (end - begin) * sizeof(T));
+				std::copy_n(reinterpret_cast<const std::byte*>(std::to_address(sourceBegin + !SOURCE_LEFT_INCLUSIVE)),
+					(end - begin) * sizeof(T),
+					reinterpret_cast<std::byte*>(std::to_address(begin + !DESTINATION_LEFT_INCLUSIVE)));
 		}
 		else {
 			if constexpr (!SOURCE_LEFT_INCLUSIVE) {

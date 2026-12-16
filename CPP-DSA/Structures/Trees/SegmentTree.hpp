@@ -9,7 +9,15 @@
 
 namespace DSA {
 
+	/**
+	 * @brief An iterative segment tree for associative range aggregation.
+	 *
+	 * @tparam CONTAINER_POLICY Storage policy for tree nodes.
+	 * @tparam T Value type; its destructor must not throw.
+	 * @tparam MERGE Callable that combines two values.
+	 */
 	template <concepts::ContainerPolicy CONTAINER_POLICY, typename T, typename MERGE = std::plus<T>>
+		requires std::is_nothrow_destructible_v<T>
 	class SegmentTree : public Collection<CONTAINER_POLICY, T> {
 	public:
 
@@ -50,6 +58,9 @@ namespace DSA {
 #pragma region Constructors & Destructors
 
 		SegmentTree(const T& newIdentity, const size_t count, MERGE operation = MERGE{})
+		noexcept (noexcept(Base(storage_size(count)))
+			&& std::is_nothrow_copy_constructible_v<T>
+			&& std::is_nothrow_move_constructible_v<MERGE>)
 		: Base(storage_size(count)), identity(newIdentity), element_count(count),
 		  leaf_count(std::bit_ceil(count == 0 ? size_t{1} : count)), merge_operation(std::move(operation)) {
 			T* const data = Base::get_data();
@@ -66,7 +77,8 @@ namespace DSA {
 
 #pragma region Getters
 
-		[[nodiscard]] constexpr T get_identity() const noexcept {
+		/// @brief Returns the identity element used for empty query partitions.
+		[[nodiscard]] constexpr T get_identity() const noexcept (std::is_nothrow_copy_constructible_v<T>) {
 			return identity;
 		}
 
@@ -74,8 +86,12 @@ namespace DSA {
 
 #pragma region Mutation
 
-		constexpr void update(size_t index, const T& value) {
-			assert(index < element_count, "Segment-tree update index is outside the input range");
+		/// @brief Replaces one input value and recomputes its ancestors.
+		constexpr void update(size_t index, const T& value)
+			noexcept (std::is_nothrow_copy_assignable_v<T>
+				&& noexcept(merge(std::declval<const T&>(), std::declval<const T&>())))
+		{
+			require(index < element_count);
 
 			index += leaf_count;
 
@@ -91,8 +107,13 @@ namespace DSA {
 
 #pragma region Queries
 
-		[[nodiscard]] constexpr T query(size_t left, size_t right) const {
-			assert(left <= right && right < element_count, "Segment-tree query range is outside the input range");
+		/// @brief Aggregates the inclusive input range [@p left, @p right].
+		[[nodiscard]] constexpr T query(size_t left, size_t right) const
+			noexcept (std::is_nothrow_copy_constructible_v<T>
+				&& std::is_nothrow_copy_assignable_v<T>
+				&& noexcept(merge(std::declval<const T&>(), std::declval<const T&>())))
+		{
+			require(left <= right && right < element_count);
 
 			T resultLeft = identity;
 			T resultRight = resultLeft;
@@ -113,6 +134,28 @@ namespace DSA {
 			}
 
 			return merge(resultLeft, resultRight);
+		}
+
+#pragma endregion
+
+#pragma region Testing
+
+		[[nodiscard]] static bool run_tests()
+			requires (Base::is_dynamic && std::default_initializable<T>
+				&& requires(const T& left, const T& right) {
+					T{ 1 };
+					{ left + right } -> std::convertible_to<T>;
+				})
+		{
+			const T values[]{ T{ 1 }, T{ 2 }, T{ 3 }, T{ 4 }, T{ 5 } };
+			SegmentTree tree(T{}, 5);
+			for (size_t index = 0; index < 5; ++index)
+				tree.update(index, values[index]);
+			if (tree.query(0, 4) != T{ 15 } || tree.query(1, 3) != T{ 9 } || tree.query(2, 2) != T{ 3 })
+				return false;
+
+			tree.update(2, T{ 7 });
+			return tree.query(0, 4) == T{ 19 } && tree.query(1, 3) == T{ 13 };
 		}
 
 #pragma endregion

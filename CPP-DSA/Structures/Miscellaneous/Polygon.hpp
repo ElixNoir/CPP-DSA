@@ -57,6 +57,22 @@ namespace DSA {
 			return inside ? distance : -distance;
 		}
 
+#pragma region Testing
+
+		[[nodiscard]] static bool run_tests()
+			requires (Base::is_dynamic && std::is_floating_point_v<T>)
+		{
+			const Vertex vertices[]{ Vertex{ 0, 0 }, Vertex{ 2, 0 }, Vertex{ 2, 2 }, Vertex{ 0, 2 } };
+			Polygon polygon(vertices, 4);
+			const double insideDistance = polygon.distance_between(Vertex{ 1, 1 }, 4);
+			const double outsideDistance = polygon.distance_between(Vertex{ 3, 1 }, 4);
+			const double edgeDistance = polygon.distance_between(Vertex{ 2, 1 }, 4);
+			return insideDistance > 0 && outsideDistance < 0 && edgeDistance == 0
+				&& std::isinf(polygon.distance_between(Vertex{ 1, 1 }, 0));
+		}
+
+#pragma endregion
+
 #pragma endregion
 
 	};

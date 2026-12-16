@@ -2,6 +2,8 @@
 
 #include "Storage.hpp"
 
+#include <algorithm>
+
 namespace DSA {
 
 	namespace concepts {
@@ -31,6 +33,7 @@ namespace DSA {
 
 	}
 
+	/// @brief Describes the direction of a storage resize.
 	enum class ResizeOperation {
 
 		GROW,
@@ -45,6 +48,7 @@ namespace DSA {
 
 	};
 
+	/// @brief Adds capacity management to a storage policy.
 	template <concepts::StoragePolicy STORAGE_POLICY>
 	struct ContainerPolicy;
 
@@ -81,18 +85,18 @@ namespace DSA {
 
 #pragma region Methods
 
-			template <ResizeOperation RESIZE_OPERATION = ResizeOperation::UNKNOWN>
+			template <ResizeOperation RESIZE_OPERATION>
 			constexpr void helper_resize(const INDEX newCapacity)
-				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
-				requires (is_dynamic && !is_offset && std::is_trivially_copyable_v<T>)
+				noexcept (noexcept(resize_from_capacity<RESIZE_OPERATION>(newCapacity, get_capacity())))
+				requires (is_dynamic && !is_offset && std::is_trivially_copyable_v<T> && std::is_copy_assignable_v<T>)
 			{
-				resize_from_capacity<RESIZE_OPERATION>(newCapacity, Base::get_capacity());
+				resize_from_capacity<RESIZE_OPERATION>(newCapacity, get_capacity());
 			}
 
 			template <ResizeOperation RESIZE_OPERATION = ResizeOperation::UNKNOWN>
 			constexpr void resize_from_capacity(const INDEX newCapacity, const INDEX explicitCapacity)
-				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
-				requires (is_dynamic && !is_offset && std::is_trivially_copyable_v<T>)
+				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR> && std::is_nothrow_copy_assignable_v<T>)
+				requires (is_dynamic && !is_offset && std::is_trivially_copyable_v<T> && std::is_copy_assignable_v<T>)
 			{
 				T* const oldData = Base::get_data();
 				if constexpr (concepts::ReallocatableAllocator<ALLOCATOR>)
@@ -101,21 +105,21 @@ namespace DSA {
 					T* const newData = ALLOCATOR::allocate(newCapacity);
 
 					if constexpr (RESIZE_OPERATION == ResizeOperation::GROW) {
-						assert(explicitCapacity != 0, "'explicitCapacity'==0");
-						std::memcpy(newData, oldData, explicitCapacity * sizeof(T));
+						require(explicitCapacity != 0);
+						std::copy_n(oldData, explicitCapacity, newData);
 					}
 					else if constexpr (RESIZE_OPERATION == ResizeOperation::SHRINK) {
-						assert(newCapacity != 0, "'newCapacity'==0");
-						std::memcpy(newData, oldData, newCapacity * sizeof(T));
+						require(newCapacity != 0);
+						std::copy_n(oldData, newCapacity, newData);
 					}
 					else {
 						if (newCapacity >= explicitCapacity) {
-							assert(explicitCapacity != 0, "'explicitCapacity'==0");
-							std::memcpy(newData, oldData, explicitCapacity * sizeof(T));
+							require(explicitCapacity != 0);
+							std::copy_n(oldData, explicitCapacity, newData);
 						}
 						else {
-							assert(newCapacity != 0, "'newCapacity'==0");
-							std::memcpy(newData, oldData, newCapacity * sizeof(T));
+							require(newCapacity != 0);
+							std::copy_n(oldData, newCapacity, newData);
 						}
 					}
 
@@ -134,37 +138,67 @@ namespace DSA {
 			using Base::Base;
 
 			constexpr explicit STRUCTURE(const INDEX initialCapacity)
-				noexcept (concepts::NothrowResizableStorage<Base>)
+				noexcept (noexcept(Base(initialCapacity)))
 			: Base(initialCapacity), capacity(initialCapacity) {}
 
 			constexpr explicit STRUCTURE(const INDEX initialCapacity, const T& initialValue)
-				noexcept (concepts::NothrowResizableStorage<Base>)
+				noexcept (noexcept(Base(initialCapacity, initialValue)))
 			: Base(initialCapacity, initialValue), capacity(initialCapacity) {}
 
 			template <concepts::InputIterator<T> ITERATOR>
-			constexpr STRUCTURE(ITERATOR begin, const size_t count) noexcept : Base(begin, count), capacity(count) {}
+			constexpr STRUCTURE(ITERATOR begin, const size_t count)
+				noexcept (noexcept(Base(begin, count))) : Base(begin, count), capacity(count) {}
 
 			template <concepts::InputIterator<T> ITERATOR>
-			constexpr STRUCTURE(ITERATOR begin, const ITERATOR end) noexcept : STRUCTURE(begin, std::distance(begin, end)) {}
+			constexpr STRUCTURE(ITERATOR begin, const ITERATOR end)
+				noexcept (noexcept(STRUCTURE(begin, std::distance(begin, end))))
+				: STRUCTURE(begin, std::distance(begin, end)) {}
 
-			constexpr STRUCTURE(std::initializer_list<T> initializerList) noexcept
+			constexpr STRUCTURE(std::initializer_list<T> initializerList)
+				noexcept (noexcept(Base(initializerList)))
 				requires (!is_offset)
 			: Base(initializerList), capacity(initializerList.size()) {}
 
 			constexpr STRUCTURE(const STRUCTURE& other)
-				noexcept (concepts::NothrowResizableStorage<Base>)
-				requires (is_dynamic && !is_offset)
+				noexcept (concepts::NothrowResizableStorage<Base> && std::is_nothrow_copy_assignable_v<T>)
+				requires (is_dynamic && !is_offset && std::is_copy_assignable_v<T>)
 			: Base(other.get_capacity()), capacity(other.get_capacity()) {
 				const T* const otherData = other.get_data();
-				std::copy(otherData, otherData + get_capacity(), Base::get_data());
+				std::copy_n(otherData, get_capacity(), Base::get_data());
 			}
 
 			constexpr STRUCTURE(const STRUCTURE& other)
-				noexcept (concepts::NothrowResizableStorage<Base>)
-				requires (!is_dynamic && !is_offset)
+				noexcept (std::is_nothrow_copy_assignable_v<T>)
+				requires (!is_dynamic && !is_offset && std::is_copy_assignable_v<T>)
 			{
 				const T* const otherData = other.get_data();
-				std::copy(otherData, otherData + get_capacity(), Base::get_data());
+				std::copy_n(otherData, get_capacity(), Base::get_data());
+			}
+
+#pragma endregion
+
+#pragma region Assignment
+
+			constexpr STRUCTURE& operator=(const STRUCTURE& other)
+				noexcept (concepts::NothrowResizableStorage<Base> && std::is_nothrow_copy_assignable_v<T>)
+				requires (!is_offset)
+			{
+				const INDEX otherCapacity = other.get_capacity();
+				const T* const otherData = other.get_data();
+				if constexpr (is_dynamic) {
+					if (capacity >= otherCapacity)
+						std::copy_n(otherData, otherCapacity, Base::get_data());
+					else {
+						no_move_resize(otherCapacity);
+						std::copy_n(otherData, otherCapacity, Base::get_data());
+					}
+
+					set_capacity(otherCapacity);
+				}
+				else
+					std::copy_n(otherData, otherCapacity, Base::get_data());
+
+				return *this;
 			}
 
 #pragma endregion
@@ -198,22 +232,22 @@ namespace DSA {
 #pragma region Memory Management
 
 			constexpr void double_capacity()
-				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
-				requires (!is_offset && std::is_trivially_copyable_v<T>)
+				noexcept (noexcept(grow(capacity << 1)))
+				requires (!is_offset && std::is_trivially_copyable_v<T> && std::is_copy_assignable_v<T>)
 			{
 				grow(capacity << 1);
 			}
 
 			constexpr void expand(const float ratio = 1.5)
-				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
-				requires (!is_offset && std::is_trivially_copyable_v<T>)
+				noexcept (noexcept(grow(Math::ceiling(capacity * ratio))))
+				requires (!is_offset && std::is_trivially_copyable_v<T> && std::is_copy_assignable_v<T>)
 			{
 				grow(Math::ceiling(capacity * ratio));
 			}
 
 			constexpr void grow(const INDEX newCapacity)
-				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
-				requires (!is_offset && std::is_trivially_copyable_v<T>)
+				noexcept (noexcept(helper_resize<ResizeOperation::GROW>(newCapacity)))
+				requires (!is_offset && std::is_trivially_copyable_v<T> && std::is_copy_assignable_v<T>)
 			{
 				helper_resize<ResizeOperation::GROW>(newCapacity);
 			}
@@ -227,27 +261,31 @@ namespace DSA {
 					ALLOCATOR::deallocate(Base::get_data());
 					Base::set_data(ALLOCATOR::allocate(newCapacity));
 				}
+				set_capacity(newCapacity);
 			}
 
 			constexpr void reserve(const INDEX newCapacity)
-				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
-				requires (!is_offset && std::is_trivially_copyable_v<T>)
+				noexcept (noexcept(grow(newCapacity)))
+				requires (!is_offset && std::is_trivially_copyable_v<T> && std::is_copy_assignable_v<T>)
 			{
 				if (newCapacity > capacity)
 					grow(newCapacity);
 			}
 
-			template <ResizeOperation RESIZE_OPERATION = ResizeOperation::UNKNOWN>
 			constexpr void resize(const INDEX newCapacity)
-				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
-				requires (!is_offset && std::is_trivially_copyable_v<T>)
+				noexcept (noexcept(helper_resize<ResizeOperation::GROW>(newCapacity))
+					&& noexcept(helper_resize<ResizeOperation::SHRINK>(newCapacity)))
+				requires (!is_offset && std::is_trivially_copyable_v<T> && std::is_copy_assignable_v<T>)
 			{
-				helper_resize<RESIZE_OPERATION>(newCapacity);
+				if (newCapacity > capacity)
+					helper_resize<ResizeOperation::GROW>(newCapacity);
+				else if (newCapacity < capacity)
+					helper_resize<ResizeOperation::SHRINK>(newCapacity);
 			}
 
 			constexpr void shrink(const INDEX newCapacity)
-				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR>)
-				requires (!is_offset && std::is_trivially_copyable_v<T>)
+				noexcept (noexcept(helper_resize<ResizeOperation::SHRINK>(newCapacity)))
+				requires (!is_offset && std::is_trivially_copyable_v<T> && std::is_copy_assignable_v<T>)
 			{
 				helper_resize<ResizeOperation::SHRINK>(newCapacity);
 			}
@@ -256,18 +294,18 @@ namespace DSA {
 
 #pragma region Setters
 
-			constexpr void set_capacity(INDEX newCapacity) noexcept
+			constexpr void set_capacity(const INDEX newCapacity) noexcept
 				requires is_dynamic
 			{
 				capacity = newCapacity;
 			}
 
-			constexpr void fill_to_capacity(const T& value) noexcept {
-				return std::fill_n(Base::get_data(), Base::get_capacity(), value);
+			constexpr void fill_to_capacity(const T& value) noexcept (std::is_nothrow_copy_assignable_v<T>) {
+				std::fill_n(Base::get_data(), get_capacity(), value);
 			}
 
 			constexpr void one() noexcept {
-				Base::one(get_capacity());
+				Base::one(get_capacity(), 0);
 			}
 
 			constexpr void one_raw() noexcept {
@@ -275,7 +313,7 @@ namespace DSA {
 			}
 
 			constexpr void zero() noexcept {
-				Base::zero(get_capacity());
+				Base::zero(get_capacity(), 0);
 			}
 
 			constexpr void zero_raw() noexcept {
@@ -286,26 +324,36 @@ namespace DSA {
 
 #pragma region Operators
 
-			STRUCTURE& operator=(const STRUCTURE& other)
-				noexcept (concepts::NothrowResizableStorage<Base>)
-				requires (!is_offset)
+			[[nodiscard]] constexpr T& operator[](const INDEX index) noexcept {
+				require(is_valid_index(index));
+				return Base::get(index);
+			}
+
+			[[nodiscard]] constexpr const T& operator[](const INDEX index) const noexcept {
+				require(is_valid_index(index));
+				return Base::get(index);
+			}
+
+#pragma endregion
+
+#pragma region Testing
+
+			[[nodiscard]] static bool run_tests()
+				requires (is_dynamic && std::is_trivially_copyable_v<T>
+					&& std::is_default_constructible_v<T> && requires { T{ 1 }; { T{ 1 } == T{ 1 } } -> std::convertible_to<bool>; })
 			{
-				const INDEX otherCapacity = other.get_capacity();
-				const T* const otherData = other.get_data();
-				if constexpr (is_dynamic) {
-					if (capacity >= otherCapacity)
-						std::copy(otherData, otherData + otherCapacity, Base::get_data());
-					else {
-						Base::no_move_resize(otherCapacity);
-						std::copy(otherData, otherData + otherCapacity, Base::get_data());
-					}
-
-					set_capacity(otherCapacity);
-				}
-				else
-					std::copy(otherData, otherData + otherCapacity, Base::get_data());
-
-				return *this;
+				STRUCTURE storage(8, T{ 1 });
+				if (storage.get_capacity() != 8 || storage.get_data()[0] != T{ 1 })
+					return false;
+				storage.grow(16);
+				storage.fill_to_capacity(T{ 2 });
+				if (storage.get_capacity() != 16 || storage.get_data()[15] != T{ 2 })
+					return false;
+				storage.resize(12);
+				if (storage.get_capacity() != 12 || storage.get_data()[0] != T{ 2 })
+					return false;
+				storage.shrink(8);
+				return storage.get_capacity() == 8 && storage.get_data()[7] == T{ 2 };
 			}
 
 #pragma endregion

@@ -7,6 +7,12 @@
 
 namespace DSA {
 
+	/**
+	 * @brief Reuses element slots by storing freed indices in a stack.
+	 *
+	 * @tparam CONTAINER_POLICY Storage policy for the pooled elements and free-index stack.
+	 * @tparam T_ Element type; its destructor must not throw.
+	 */
 	template <concepts::ContainerPolicy CONTAINER_POLICY, typename T_>
 		requires std::is_nothrow_destructible_v<T_>
 	class Pool : public Collection<CONTAINER_POLICY, T_> {
@@ -33,13 +39,14 @@ namespace DSA {
 #pragma region Methods
 
 		template <ResizeOperation RESIZE_OPERATION>
-			requires (RESIZE_OPERATION != ResizeOperation::UNKNOWN)
-		constexpr void helper_resize(INDEX newCapacity)
-			noexcept (concepts::NothrowResizableStorage<Base>)
+			requires (RESIZE_OPERATION != ResizeOperation::UNKNOWN) // TODO:FIX
+		constexpr void helper_resize(const INDEX newCapacity)
+			noexcept (concepts::NothrowResizableStorage<Base>
+				&& (std::is_nothrow_move_constructible_v<T> || std::is_nothrow_copy_constructible_v<T>))
 			requires is_dynamic
 		{
 			free_stack.grow(newCapacity);
-			
+
 			const INDEX capacity = Base::get_capacity();
 			const INDEX bitsetCapacity = (capacity + Bitmask<>::bit_count - 1) >> Bitmask<>::bit_shift;
 			const INDEX size = Base::get_size();
@@ -111,17 +118,20 @@ namespace DSA {
 
 		Pool() noexcept = default;
 
-		explicit Pool(const INDEX initialCapacity)
-			noexcept (concepts::NothrowResizableStorage<Base>)
+		/// @brief Creates a pool with the specified initial element capacity.
+		constexpr explicit Pool(const INDEX initialCapacity)
+			noexcept (concepts::NothrowResizableStorage<Base>
+				&& noexcept(Stack<CONTAINER_POLICY, INDEX>(initialCapacity)))
 		: Base(initialCapacity), free_stack(initialCapacity) {}
 
-		~Pool() noexcept
+		constexpr ~Pool() noexcept
 			requires concepts::Container<Base>
 		{
 			destroy();
 		}
 
-		constexpr void destroy() noexcept {
+		/// @brief Destroys all currently allocated elements without changing the pool's bookkeeping.
+		constexpr void destroy() noexcept { // TODO:FIX
 			if constexpr (!std::is_trivially_destructible_v<T>) {
 				const INDEX capacity = Base::get_capacity();
 				const INDEX bitsetCapacity = (capacity + Bitmask<>::bit_count - 1) >> Bitmask<>::bit_shift;
@@ -175,15 +185,19 @@ namespace DSA {
 
 #pragma region Add & Remove
 
+		/// @brief Reserves a slot and returns its index.
 		[[nodiscard]] constexpr INDEX add() noexcept {
+			require(Base::can_add());
 			INDEX index = free_stack.is_empty() ? allocated_top++ : free_stack.pop();
 			++Base::size;
 			return index;
 		}
 
+		/// @brief Constructs a copy of @p data in a free slot and returns its index.
 		constexpr INDEX add(const T& data) 
 			noexcept (std::is_nothrow_copy_constructible_v<T>)
 		{
+			require(Base::can_add());
 			INDEX index;
 			if (!free_stack.is_empty()) {
 				index = free_stack.pop();
@@ -210,13 +224,15 @@ namespace DSA {
 			return index;
 		}
 
+		/// @brief Constructs a moved value in a free slot and returns its index.
 		constexpr INDEX add(T&& data) 
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
+			require(Base::can_add());
 			INDEX index;
 			if (!free_stack.is_empty()) {
 				index = free_stack.pop();
-				if constexpr (std::is_nothrow_copy_constructible_v<T>)
+				if constexpr (std::is_nothrow_move_constructible_v<T>)
 					move_construct_at(Base::get_data() + index, std::move(data));
 				else {
 					try {
@@ -239,7 +255,10 @@ namespace DSA {
 			return index;
 		}
 
+		/// @brief Destroys the element at @p index and makes the slot reusable.
 		constexpr void remove(const INDEX index) noexcept {
+			require(Base::can_remove());
+			require(index < allocated_top);
 			destroy_at(Base::get_data() + index);
 			free_stack.push(index);
 			--Base::size;
@@ -249,22 +268,26 @@ namespace DSA {
 
 #pragma region Allocate & Deallocate
 
+		/// @brief Reserves a slot and returns its index.
 		constexpr INDEX allocate() noexcept {
 			return add();
 		}
 
+		/// @brief Allocates a slot and copy-constructs its value.
 		constexpr INDEX allocate(const T& data) 
 			noexcept (std::is_nothrow_copy_constructible_v<T>)
 		{
 			return add(data);
 		}
 
+		/// @brief Allocates a slot and move-constructs its value.
 		constexpr INDEX allocate(T&& data) 
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
 			return add(std::move(data));
 		}
 
+		/// @brief Releases the slot at @p index.
 		constexpr void deallocate(const INDEX index) noexcept {
 			remove(index);
 		}
@@ -274,19 +297,19 @@ namespace DSA {
 #pragma region Memory Management
 
 		constexpr void double_capacity()
-			noexcept (concepts::NothrowResizableStorage<Base>)
+			noexcept (noexcept(grow(Base::get_capacity() << 1)))
 			requires is_dynamic
 		{
-			const INDEX capacity = Base::get_capacity();
-			grow(capacity << 1);
+			require(Base::get_capacity() > 0);
+			grow(Base::get_capacity() << 1);
 		}
 
 		constexpr void expand(const float ratio = 1.5)
-			noexcept (concepts::NothrowResizableStorage<Base>)
+			noexcept (noexcept(grow(Math::ceiling(Base::get_capacity() * ratio))))
 			requires is_dynamic
 		{
-			const INDEX capacity = Base::get_capacity();
-			grow(Math::ceiling(capacity * ratio));
+			require(Base::get_capacity() > 0);
+			grow(Math::ceiling(Base::get_capacity() * ratio));
 		}
 
 		constexpr void empty()
@@ -299,22 +322,54 @@ namespace DSA {
 		}
 
 		constexpr void grow(const INDEX newCapacity)
-			noexcept (concepts::NothrowResizableStorage<Base>)
+			noexcept (noexcept(helper_resize<ResizeOperation::GROW>(newCapacity)))
 			requires is_dynamic
 		{
-			helper_resize(newCapacity);
+			helper_resize<ResizeOperation::GROW>(newCapacity);
 		}
 
 		constexpr void reserve(const INDEX newCapacity)
-			noexcept (concepts::NothrowResizableStorage<Base>)
+			noexcept (noexcept(grow(newCapacity)))
 			requires is_dynamic
 		{
-			const INDEX capacity = Base::get_capacity();
-			if (newCapacity > capacity)
+			if (newCapacity > Base::get_capacity())
 				grow(newCapacity);
 		}
 
 #pragma endregion
+
+		[[nodiscard]] static bool run_tests()
+			requires (is_dynamic
+				&& requires { T{ 1 }; { T{ 1 } == T{ 1 } } -> std::convertible_to<bool>; })
+		{
+			Pool pool(8);
+			const INDEX first = pool.add(T{ 1 });
+			const INDEX second = pool.allocate(T{ 2 });
+			if (pool.get_size() != 2 || pool.get(first) != T{ 1 } || pool.get(second) != T{ 2 })
+				return false;
+
+			pool.remove(first);
+			const INDEX reused = pool.add(T{ 3 });
+			if (reused != first || pool.get(reused) != T{ 3 })
+				return false;
+			pool.deallocate(second);
+			pool.remove(reused);
+			if (!pool.is_empty())
+				return false;
+
+			const INDEX rawSlot = pool.allocate();
+			construct_at(pool.get_data() + rawSlot, T{ 4 });
+			pool.deallocate(rawSlot);
+			pool.empty();
+			if (!pool.is_empty())
+				return false;
+
+			pool.reserve(16);
+			const INDEX finalIndex = pool.allocate(T{ 5 });
+			const bool finalValueMatches = pool.get(finalIndex) == T{ 5 };
+			pool.empty();
+			return finalValueMatches && pool.get_capacity() == 16 && pool.is_empty();
+		}
 
 #pragma endregion
 

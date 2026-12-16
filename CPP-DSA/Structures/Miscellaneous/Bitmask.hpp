@@ -4,15 +4,18 @@
 #include <concepts>
 #include <cstdint>
 #include <limits>
+#include <type_traits>
 
 #include "Debug.hpp"
 
 namespace DSA {
 
+	/// @brief Provides constexpr bit operations over an unsigned integer word.
 	template <std::unsigned_integral T_ = uintmax_t>
 	struct Bitmask {
 
 		using T = T_;
+		using Wide = std::conditional_t<(sizeof(T) < sizeof(unsigned int)), unsigned int, T>;
 
 #pragma region Properties
 
@@ -29,7 +32,7 @@ namespace DSA {
 #pragma region Helpers
 
 		constexpr static T bit_count = std::numeric_limits<T>::digits;
-		constexpr static T bit_shift = std::bit_width(bit_count - 1);
+		constexpr static T bit_shift = std::bit_width(static_cast<T>(bit_count - 1));
 
 		constexpr static T Evens = ~T{ 0 } / 3;
 		constexpr static T Odds = Evens >> 1;
@@ -282,13 +285,15 @@ namespace DSA {
 		}
 
 		[[nodiscard]] constexpr int index_of_leading_one_after(const T bitIndex) const noexcept {
-			assert(bitIndex >= bit_count, "'bitIndex'>='bit_count'");
-			return bit_count - std::countl_zero(data & ((maximum_value >> 1) >> bitIndex));
+			require(bitIndex < bit_count);
+			const T mask = static_cast<T>(static_cast<Wide>(maximum_value) >> (bit_count - bitIndex));
+			return bit_count - std::countl_zero(static_cast<T>(data & mask));
 		}
 
 		[[nodiscard]] constexpr int index_of_leading_one_at_or_after(const T bitIndex) const noexcept {
-			assert(bitIndex >= bit_count, "'bitIndex'>='bit_count'");
-			return bit_count - std::countl_zero(data & (maximum_value >> bitIndex));
+			require(bitIndex < bit_count);
+			const T mask = static_cast<T>(static_cast<Wide>(maximum_value) >> (bit_count - bitIndex - 1));
+			return bit_count - std::countl_zero(static_cast<T>(data & mask));
 		}
 
 		[[nodiscard]] constexpr int index_of_leading_zero() const noexcept {
@@ -296,13 +301,15 @@ namespace DSA {
 		}
 
 		[[nodiscard]] constexpr int index_of_leading_zero_after(const T bitIndex) const noexcept {
-			assert(bitIndex >= bit_count, "'bitIndex'>='bit_count'");
-			return bit_count - std::countl_zero(~data & ((maximum_value >> 1) >> bitIndex));
+			require(bitIndex < bit_count);
+			const T mask = static_cast<T>(static_cast<Wide>(maximum_value) >> (bit_count - bitIndex));
+			return bit_count - std::countl_zero(static_cast<T>(static_cast<T>(~data) & mask));
 		}
 
 		[[nodiscard]] constexpr int index_of_leading_zero_at_or_after(const T bitIndex) const noexcept {
-			assert(bitIndex >= bit_count, "'bitIndex'>='bit_count'");
-			return bit_count - std::countl_zero(~data & (maximum_value >> bitIndex));
+			require(bitIndex < bit_count);
+			const T mask = static_cast<T>(static_cast<Wide>(maximum_value) >> (bit_count - bitIndex - 1));
+			return bit_count - std::countl_zero(static_cast<T>(static_cast<T>(~data) & mask));
 		}
 
 		[[nodiscard]] constexpr int index_of_trailing_one() const noexcept {
@@ -310,13 +317,15 @@ namespace DSA {
 		}
 
 		[[nodiscard]] constexpr int index_of_trailing_one_after(const T bitIndex) const noexcept {
-			assert(bitIndex >= bit_count, "'bitIndex'>='bit_count'");
-			return std::countr_zero(data & ((maximum_value << 1) << bitIndex));
+			require(bitIndex < bit_count);
+			const T mask = static_cast<T>(static_cast<Wide>(maximum_value) << (bitIndex + 1));
+			return std::countr_zero(static_cast<T>(data & mask));
 		}
 
 		[[nodiscard]] constexpr int index_of_trailing_one_at_or_after(const T bitIndex) const noexcept {
-			assert(bitIndex >= bit_count, "'bitIndex'>='bit_count'");
-			return std::countr_zero(data & (maximum_value << bitIndex));
+			require(bitIndex < bit_count);
+			const T mask = static_cast<T>(static_cast<Wide>(maximum_value) << bitIndex);
+			return std::countr_zero(static_cast<T>(data & mask));
 		}
 
 		[[nodiscard]] constexpr int index_of_trailing_zero() const noexcept {
@@ -324,13 +333,15 @@ namespace DSA {
 		}
 
 		[[nodiscard]] constexpr int index_of_trailing_zero_after(const T bitIndex) const noexcept {
-			assert(bitIndex >= bit_count, "'bitIndex'>='bit_count'");
-			return std::countr_zero(~data & ((maximum_value << 1) << bitIndex));
+			require(bitIndex < bit_count);
+			const T mask = static_cast<T>(static_cast<Wide>(maximum_value) << (bitIndex + 1));
+			return std::countr_zero(static_cast<T>(static_cast<T>(~data) & mask));
 		}
 
 		[[nodiscard]] constexpr int index_of_trailing_zero_at_or_after(const T bitIndex) const noexcept {
-			assert(bitIndex >= bit_count, "'bitIndex'>='bit_count'");
-			return std::countr_zero(~data & (maximum_value << bitIndex));
+			require(bitIndex < bit_count);
+			const T mask = static_cast<T>(static_cast<Wide>(maximum_value) << bitIndex);
+			return std::countr_zero(static_cast<T>(static_cast<T>(~data) & mask));
 		}
 
 #pragma endregion

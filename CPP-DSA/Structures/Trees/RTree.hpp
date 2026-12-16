@@ -10,9 +10,21 @@
 
 namespace DSA {
 
-    /// @brief High-Performance Arena-Allocated R-Tree with Quadratic Split & Fat-AABB Updates
+    /**
+     * @brief An arena-allocated R-tree with quadratic splitting and fat-AABB updates.
+     *
+     * @tparam CONTAINER_POLICY Storage policy used by internal node stacks.
+     * @tparam PAYLOAD Payload type; its destructor must not throw.
+     * @tparam SCALAR Floating-point coordinate type.
+     * @tparam MAX_ENTRIES Maximum number of entries per node.
+     * @tparam DIMENSIONS Supported dimension count, either two or three.
+     */
     template <concepts::ContainerPolicy CONTAINER_POLICY, typename PAYLOAD, typename SCALAR = float, size_t MAX_ENTRIES = 8, size_t DIMENSIONS = 2>
+        requires std::is_nothrow_destructible_v<PAYLOAD>
     class RTree { // TODO: work in progress
+
+        // TODO: noexcept?
+        // TODO: constexpr?
 
         static_assert(MAX_ENTRIES >= 4, "MaxEntries must be at least 4");
         static_assert(MAX_ENTRIES < std::numeric_limits<uint16_t>::max(), "MaxEntries must fit in the node entry count");
@@ -127,11 +139,11 @@ namespace DSA {
 
                 return index;
             }
-            if (nodes.size() >= kNullNode)
+            if (nodes.get_size() >= kNullNode)
                 throw std::length_error("RTree node index capacity exceeded");
 
-            const auto index = static_cast<NodeIndex>(nodes.size());
-            nodes.emplace_back(Node{ .is_leaf = isLeaf });
+            const auto index = static_cast<NodeIndex>(nodes.get_size());
+            nodes.emplace(Node{ .is_leaf = isLeaf });
             return index;
         }
 
@@ -506,7 +518,8 @@ namespace DSA {
 
 #pragma region Constructors
 
-        explicit RTree(const size_t initialCapacity = 256, SCALAR fatMargin = SCALAR(0.05))
+        // TODO: noexcept?
+        constexpr explicit RTree(const size_t initialCapacity = 256, SCALAR fatMargin = SCALAR(0.05))
         : nodes(initialCapacity), free_stack(initialCapacity), fat_margin(fatMargin) {
             root = allocate(true);
         }
@@ -517,9 +530,9 @@ namespace DSA {
 
 #pragma region Getters
 
-        [[nodiscard]] SCALAR get_fat_margin() const noexcept { return fat_margin; }
-        [[nodiscard]] NodeIndex get_root() const noexcept { return root; }
-        [[nodiscard]] size_t get_size() const noexcept { return size; }
+        [[nodiscard]] constexpr SCALAR get_fat_margin() const noexcept { return fat_margin; }
+        [[nodiscard]] constexpr NodeIndex get_root() const noexcept { return root; }
+        [[nodiscard]] constexpr size_t get_size() const noexcept { return size; }
 
 #pragma endregion
 
@@ -559,7 +572,7 @@ namespace DSA {
                 return;
 
             const auto [node_idx, slot] = unpack_handle(handle);
-            if (node_idx >= nodes.size())
+            if (node_idx >= nodes.get_size())
                 return;
             Node& node = nodes[node_idx];
             if (slot >= node.count || !node.is_leaf)
@@ -585,12 +598,11 @@ namespace DSA {
 
         /// @brief Hot method: Updates an object's AABB. Returns true if tree structure changed, false if the object stayed inside its fat AABB (zero tree mutation!).
         constexpr bool update(EntryHandle& handle, const Box& new_tight_box, const Vector& displacement = {})
-            noexcept (std::is_nothrow_move_constructible_v<PAYLOAD>)
         {
             if (handle == kNullHandle)
                 return false;
             const auto [node_idx, slot] = unpack_handle(handle);
-            if (node_idx >= nodes.size())
+            if (node_idx >= nodes.get_size())
                 return false;
             Node& node = nodes[node_idx];
             if (slot >= node.count || !node.is_leaf)
@@ -628,11 +640,11 @@ namespace DSA {
         // 1. Broadphase AABB Overlap Query
         template <typename Callback>
         constexpr void query_aabb(const Box& queryBox, Callback&& onHit) const {
-            assert(size != 0, "'size'==0");
+            require(size != 0);
             
             Stack<CONTAINER_POLICY, NodeIndex> stack;
             if constexpr (stack.is_dynamic)
-                stack.no_move_resize(nodes.size()); //. Guarantee: 1 allocation
+                stack.no_move_resize(nodes.get_size()); //. Guarantee: 1 allocation
             stack.push(root);
             while (!stack.is_empty()) {
                 const NodeIndex node_index = stack.pop();
@@ -662,7 +674,7 @@ namespace DSA {
         /// @details Runtime requirements: size >= 2
         template <typename CALLBACK>
         constexpr void query_all_pairs(CALLBACK&& on_pair) const {
-            assert(size >= 2, "'size'<2");
+            require(size >= 2);
 
             traverse_self_pairs(root, root, on_pair);
         }
@@ -672,11 +684,11 @@ namespace DSA {
         /// @details Runtime requirements: size != 0
         template <size_t NumPlanes, typename CALLBACK>
         constexpr void query_planes(const std::array<std::array<SCALAR, Dim + 1>, NumPlanes>& planes, CALLBACK&& onVisible) const {
-            assert(size != 0, "'size'==0");
+            require(size != 0);
 
             Stack<CONTAINER_POLICY, NodeIndex> stack;
             if constexpr (stack.is_dynamic)
-                stack.no_move_resize(nodes.size()); //. Guarantee: 1 allocation
+                stack.no_move_resize(nodes.get_size()); //. Guarantee: 1 allocation
             stack.push(root);
             while (!stack.is_empty()) {
                 const Node& node = nodes[stack.pop()];
@@ -705,11 +717,11 @@ namespace DSA {
             SCALAR max_t,
             HitCallback&& onHit
         ) const {
-            assert(size != 0, "'size'==0");
+            require(size != 0);
 
             Stack<CONTAINER_POLICY, NodeIndex> stack;
             if constexpr (stack.is_dynamic)
-                stack.no_move_resize(nodes.size()); //. Guarantee: 1 allocation
+                stack.no_move_resize(nodes.get_size()); //. Guarantee: 1 allocation
             stack.push(root);
             while (!stack.is_empty()) {
                 const Node& node = nodes[stack.pop()];
@@ -736,7 +748,7 @@ namespace DSA {
         /// @details Runtime requirements: size != 0
         template <typename CALLBACK>
         constexpr void sweep_aabb(const Box& movingBox, const Vector& displacement, CALLBACK&& onHit) const {
-            assert(size != 0, "'size'==0");
+            require(size != 0);
 
             const Vector origin = movingBox.center();
             const Vector half_extents = movingBox.dimensions() * SCALAR(0.5);
@@ -744,7 +756,7 @@ namespace DSA {
             
             Stack<CONTAINER_POLICY, NodeIndex> stack;
             if constexpr (stack.is_dynamic)
-                stack.no_move_resize(nodes.size()); //. Guarantee: 1 allocation
+                stack.no_move_resize(nodes.get_size()); //. Guarantee: 1 allocation
             stack.push(root);
             while (!stack.is_empty()) {
                 const Node& node = nodes[stack.pop()];
@@ -787,7 +799,7 @@ namespace DSA {
             bool found = false;
             Stack<CONTAINER_POLICY, NodeIndex> stack;
             if constexpr (stack.is_dynamic)
-                stack.no_move_resize(nodes.size()); //. Guarantee: 1 allocation
+                stack.no_move_resize(nodes.get_size()); //. Guarantee: 1 allocation
             stack.push(root);
             while (!stack.is_empty()) {
                 const Node& node = nodes[stack.pop()];
@@ -823,8 +835,62 @@ namespace DSA {
 
 #pragma endregion
 
+#pragma region Testing
+
+        [[nodiscard]] static bool run_tests()
+            requires requires { PAYLOAD{ 1 }; { PAYLOAD{ 1 } == PAYLOAD{ 1 } } -> std::convertible_to<bool>; }
+        {
+            RTree tree(16, SCALAR(0.05));
+            const auto make_box = [](const SCALAR minimum_x, const SCALAR minimum_y,
+                const SCALAR maximum_x, const SCALAR maximum_y) {
+                return Box{
+                    .minimums = Vector{ .x = minimum_x, .y = minimum_y },
+                    .maximums = Vector{ .x = maximum_x, .y = maximum_y }
+                };
+            };
+
+            EntryHandle firstHandle = kNullHandle;
+            EntryHandle secondHandle = kNullHandle;
+            const Box firstBox = make_box(0, 0, 1, 1);
+            const Box secondBox = make_box(2, 0, 3, 1);
+            const EntryHandle insertedFirst = tree.insert(firstBox, PAYLOAD{ 1 }, &firstHandle);
+            const EntryHandle insertedSecond = tree.insert(secondBox, PAYLOAD{ 2 }, &secondHandle);
+            if (tree.get_size() != 2 || insertedFirst != firstHandle || insertedSecond != secondHandle
+                || firstHandle == kNullHandle || secondHandle == kNullHandle)
+                return false;
+
+            size_t overlapCount = 0;
+            tree.query_aabb(firstBox, [&overlapCount](const PAYLOAD&, const Box&) { ++overlapCount; });
+            if (overlapCount != 1)
+                return false;
+
+            if (tree.update(firstHandle, make_box(0.01, 0.01, 1.01, 1.01)))
+                return false;
+            if (!tree.update(firstHandle, make_box(5, 5, 6, 6)) || tree.get_size() != 2)
+                return false;
+
+            size_t rayHits = 0;
+            tree.raycast(Vector{ .x = -1, .y = 0.5 }, Vector{ .x = 1, .y = 0 }, SCALAR(10),
+                [&rayHits](const PAYLOAD&, const SCALAR max_t) { ++rayHits; return max_t; });
+            if (rayHits == 0)
+                return false;
+
+            PAYLOAD nearestPayload{ 0 };
+            SCALAR nearestDistance = 0;
+            if (!tree.nearest(Vector{ .x = 2.5, .y = 0.5 }, SCALAR(10),
+                [](const PAYLOAD&, const Vector&) { return SCALAR(1); }, nearestPayload, nearestDistance)
+                || nearestDistance != SCALAR(1))
+                return false;
+
+            tree.remove(secondHandle);
+            tree.remove(firstHandle);
+            return tree.get_size() == 0 && firstHandle == kNullHandle && secondHandle == kNullHandle;
+        }
+
 #pragma endregion
-        
+
+#pragma endregion
+
     };
 
 }

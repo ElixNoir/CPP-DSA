@@ -8,6 +8,7 @@
 
 namespace DSA {
 
+	/// @brief Stores prefix sums and supports logarithmic point updates and range queries.
 	template <concepts::ContainerPolicy CONTAINER_POLICY>
 	class FenwickTree : public Collection<CONTAINER_POLICY, uintmax_t> {
 	public:
@@ -27,23 +28,23 @@ namespace DSA {
 
 #pragma region Constructors & Destructors
 
-		FenwickTree(std::initializer_list<T> initializerList) : Base(initializerList.size() + 1) {
+		constexpr FenwickTree(std::initializer_list<T> initializerList) noexcept : Base(initializerList.size() + 1) {
 			build(initializerList.begin(), static_cast<INDEX>(initializerList.size()));
 		}
 
 		template <concepts::InputIterator<T> ITERATOR>
-		FenwickTree(ITERATOR iterator, INDEX count) : Base(count + 1) {
+		constexpr FenwickTree(ITERATOR iterator, INDEX count) noexcept : Base(count + 1) {
 			build(iterator, count);
 		}
 
 		template <concepts::InputIterator<T> ITERATOR>
-		constexpr void build(ITERATOR iterator) {
+		constexpr void build(ITERATOR iterator) noexcept {
 			build(iterator, Base::get_size());
 		}
 
 		template <concepts::InputIterator<T> ITERATOR>
-		constexpr void build(ITERATOR iterator, const INDEX count) {
-			assert(count < Base::get_capacity(), "Fenwick tree requires one sentinel slot");
+		constexpr void build(ITERATOR iterator, const INDEX count) noexcept {
+			require(count < Base::get_capacity());
 			Base::zero();
 			Base::set_size(count);
 
@@ -58,7 +59,7 @@ namespace DSA {
 		}
 
 		constexpr void build_ones(const INDEX length) noexcept {
-			assert(length < Base::get_capacity(), "Fenwick tree requires one sentinel slot");
+			require(length < Base::get_capacity());
 			Base::zero();
 			Base::set_size(length);
 			for (INDEX index = 1; index <= length; ++index)
@@ -71,7 +72,7 @@ namespace DSA {
 
 #pragma region Lower Bound & Upper Bound
 
-		[[nodiscard]] constexpr INDEX lower_bound(T target) const noexcept {
+		[[nodiscard]] constexpr INDEX lower_bound(const T target) const noexcept {
 			INDEX index = 0;
 			T sum{};
 
@@ -87,7 +88,7 @@ namespace DSA {
 			return index;
 		}
 
-		[[nodiscard]] constexpr INDEX upper_bound(T target) const noexcept {
+		[[nodiscard]] constexpr INDEX upper_bound(const T target) const noexcept {
 			INDEX index = 0;
 			T sum{};
 
@@ -107,12 +108,12 @@ namespace DSA {
 
 #pragma region Mutation
 
-		[[nodiscard]] constexpr bool can_set_value(INDEX index, T) const noexcept {
+		[[nodiscard]] constexpr bool can_set_value(const INDEX index) const noexcept {
 			return index < Base::get_size();
 		}
 
-		constexpr void set_value(INDEX index, T data) noexcept {
-			assert(index < Base::get_size(), "Fenwick index is outside the tree");
+		constexpr void set_value(const INDEX index, const T data) noexcept {
+			require(can_set_value(index));
 			const T oldValue = range_sum(index, index + 1);
 			const INDEX size = Base::get_size();
 			const T delta = data >= oldValue ? data - oldValue : oldValue - data;
@@ -126,12 +127,11 @@ namespace DSA {
 			}
 		}
 
-		constexpr void update(INDEX index, T delta) noexcept {
+		constexpr void update(const INDEX index, const T delta) noexcept {
+			require(index < Base::get_size());
 			const INDEX size = Base::get_size();
-			assert(index < size, "Fenwick index is outside the tree");
-			for (INDEX treeIndex = index + 1; treeIndex <= size; treeIndex += treeIndex & -treeIndex) {
+			for (INDEX treeIndex = index + 1; treeIndex <= size; treeIndex += treeIndex & -treeIndex)
 				Base::get(treeIndex) += delta;
-			}
 		}
 
 #pragma endregion
@@ -139,7 +139,7 @@ namespace DSA {
 #pragma region Queries
 
 		[[nodiscard]] constexpr T prefix_sum(INDEX index) const noexcept {
-			assert(index <= Base::get_size(), "Prefix boundary is outside the tree");
+			require(index <= Base::get_size());
 			T sum{};
 			while (index > 0) {
 				sum += Base::get(index);
@@ -149,8 +149,8 @@ namespace DSA {
 			return sum;
 		}
 
-		[[nodiscard]] constexpr T range_sum(INDEX left, INDEX right) const noexcept {
-			assert(left <= right && right <= Base::get_size(), "Range is outside the tree");
+		[[nodiscard]] constexpr T range_sum(const INDEX left, const INDEX right) const noexcept {
+			require(left <= right && right <= Base::get_size());
 			return prefix_sum(right) - prefix_sum(left);
 		}
 
@@ -159,6 +159,25 @@ namespace DSA {
 		}
 
 #pragma endregion
+
+		[[nodiscard]] static bool run_tests() {
+			const T values[]{ 1, 2, 3, 4, 5 };
+			FenwickTree tree(values, 5);
+			if (tree.total_sum() != 15 || tree.prefix_sum(3) != 6 || tree.range_sum(1, 4) != 9
+				|| tree.lower_bound(7) != 3 || tree.upper_bound(6) != 3)
+				return false;
+
+			tree.update(2, 2);
+			if (tree.total_sum() != 17 || tree.range_sum(2, 3) != 5)
+				return false;
+
+			tree.set_value(1, 1);
+			if (tree.total_sum() != 16 || tree.prefix_sum(2) != 2)
+				return false;
+
+			tree.build_ones(5);
+			return tree.total_sum() == 5 && tree.range_sum(1, 4) == 3;
+		}
 
 #pragma endregion
 

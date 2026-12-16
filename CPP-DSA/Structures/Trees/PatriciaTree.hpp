@@ -36,6 +36,7 @@ namespace DSA {
 #pragma region Properties
 
 		uint32_t bit_index = 0;
+
 #pragma endregion
 
 	};
@@ -60,15 +61,15 @@ namespace DSA {
 
 		constexpr static bool get_bit(const KEY& key, const uint32_t bitIndex) noexcept {
 			const size_t bytePosition = static_cast<size_t>(bitIndex) >> 3;
-			if (bytePosition == key.get_size())
+			if (bytePosition == key.get_capacity())
 				return (bitIndex & 7) == 0;
-			if (bytePosition > key.get_size())
+			if (bytePosition > key.get_capacity())
 				return false;
 			return (static_cast<uint8_t>(key[bytePosition]) >> (7 - (bitIndex & 7))) & 1;
 		}
 
 		constexpr static uint32_t first_differing_bit(const KEY& key1, const KEY& key2) noexcept {
-			const size_t maxSize = key1.get_size() > key2.get_size() ? key1.get_size() : key2.get_size();
+			const size_t maxSize = key1.get_capacity() > key2.get_capacity() ? key1.get_capacity() : key2.get_capacity();
 			const size_t maxBits = (maxSize << 3) + 1;
 			for (size_t bitIndex = 0; bitIndex < maxBits; ++bitIndex)
 				if (get_bit(key1, bitIndex) != get_bit(key2, bitIndex))
@@ -218,6 +219,42 @@ namespace DSA {
 				add(remainingKey);
 
 			return true;
+		}
+
+#pragma endregion
+
+#pragma region Testing
+
+		template <typename KEY_TYPE = T_>
+		[[nodiscard]] static bool run_tests()
+			requires (Base::is_dynamic && std::is_nothrow_destructible_v<KEY_TYPE>
+				&& requires(const KEY_TYPE& key) {
+					KEY_TYPE{ "a" };
+					{ key == key } -> std::convertible_to<bool>;
+					key.get_capacity();
+					key[0];
+				})
+		{
+			PatriciaTree tree(16);
+			const KEY_TYPE alpha{ "alpha" };
+			const KEY_TYPE alpine{ "alpine" };
+			const KEY_TYPE beta{ "beta" };
+			const KEY_TYPE zeta{ "zeta" };
+			tree.add(alpha);
+			tree.add(alpine);
+			tree.add(beta);
+			tree.add(zeta);
+			if (tree.get_size() != 4 || !tree.contains(alpha) || !tree.contains(alpine)
+				|| !tree.contains(beta) || !tree.contains(zeta) || tree.contains(KEY_TYPE{ "missing" }))
+				return false;
+
+			tree.add(beta);
+			if (tree.get_size() != 4 || !tree.remove(alpine) || tree.remove(alpine)
+				|| tree.contains(alpine) || tree.get_size() != 3)
+				return false;
+
+			tree.add(KEY_TYPE{ "alpine" });
+			return tree.get_size() == 4 && tree.contains(KEY_TYPE{ "alpine" }) && tree.contains(zeta);
 		}
 
 #pragma endregion
