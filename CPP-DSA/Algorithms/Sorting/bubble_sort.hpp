@@ -12,7 +12,7 @@ namespace Algorithms::Sorting {
 	constexpr void bubble_sort(T* const begin, T* end)
 		noexcept (std::is_nothrow_swappable_v<T>)
 	{
-		assert(end - begin >= 2, "'begin'=='end'");
+		require(end - begin >= 2);
 
 		bool swapped;
 		do {

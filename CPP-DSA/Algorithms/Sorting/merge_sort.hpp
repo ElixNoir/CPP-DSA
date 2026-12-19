@@ -1,74 +1,191 @@
 #pragma once
 
-#include "../../Structures/General/Comparable.hpp"
+#include <iterator>
 
-namespace Algorithms {
+#include "binary_search.hpp"
+#include "Debug.hpp"
+#include "Stack.hpp"
 
-	/*
-	template <DSA::concepts::Comparable T, std::unsigned_integral Index = uint32_t>
-	constexpr static void merge_sort(T* data, Index length) noexcept {
-		if (length <= 1) return;
+namespace Algorithms::Sorting {
+    namespace internal {
+        template<std::random_access_iterator ITERATOR>
+        struct InPlaceMergeSortStackFrame {
+            ITERATOR begin;
+            ITERATOR end;
+            ITERATOR middle;
+            uint8_t stage = 0;
+        };
 
-		T* source = data;
-		T* destination = new T[length];
+        template<typename T>
+        struct MergeSortStackFrame {
+            T* begin;
+            size_t count{};
+            T* buffer;
+            size_t mid{};
+            bool intoBuffer{};
+            uint8_t stage = 0;
+        };
+    }
 
-		Index width = 1;
-		while (width < length) {
-			Index doubleWidth = 2 * width;
-			Index index = 0;
-			while (index < length) {
-				Index middle = index + width;
-				middle = middle < length ? middle : length;
+    /// @details Space Complexity: O(1)
+    /// @details Time Complexity: O(n*log^2(n))
+    template<std::random_access_iterator ITERATOR, typename CONTAINER_POLICY>
+    constexpr void inplace_merge_sort(
+        ITERATOR begin,
+        ITERATOR end,
+        DSA::Stack<CONTAINER_POLICY, internal::InPlaceMergeSortStackFrame<ITERATOR> > &recursionStack
+    )
+        noexcept (noexcept(rotate(begin, 0, 1))) {
+        using StackFrame = internal::InPlaceMergeSortStackFrame<ITERATOR>;
 
-				Index right = index + doubleWidth;
-				right = right < length ? right : length;
+        require(std::distance(begin, end) > 1);
 
-				Index sourceOffset = index;
-				Index sourceOffset2 = middle;
-				Index destinationOffset = index;
+        recursionStack.emplace(StackFrame{.begin = begin, .end = end});
+        while (!recursionStack.is_empty()) {
+            if (StackFrame &frame = recursionStack.top(); frame.stage == 0) {
+                const auto distance = frame.end - frame.begin;
+                if (distance <= 1) {
+                    recursionStack.pop();
+                    continue;
+                }
 
-				while (sourceOffset < middle && sourceOffset2 < right) {
-					if (source[sourceOffset] <= source[sourceOffset2])
-						destination[destinationOffset++] = source[sourceOffset++];
-					else
-						destination[destinationOffset++] = source[sourceOffset2++];
-				}
+                frame.middle = frame.begin + distance / 2;
+                frame.stage = 1;
 
-				if constexpr (std::is_trivially_copyable_v<T>) {
-					std::memcpy(destination + destinationOffset,
-						source + sourceOffset,
-						(middle - sourceOffset) * sizeof(T));
-					std::memcpy(destination + destinationOffset + middle - sourceOffset,
-						source + sourceOffset2,
-						(right - sourceOffset2) * sizeof(T));
-					index += doubleWidth;
-				}
-				else {
-					std::move(source + sourceOffset,
-						source + middle,
-						destination + destinationOffset);
-					std::move(source + sourceOffset2,
-						source + right,
-						destination + destinationOffset + (middle - sourceOffset));
-				}
-			}
+                recursionStack.emplace(StackFrame{
+                    .begin = const_cast<const ITERATOR>(frame.begin),
+                    .end = const_cast<const ITERATOR>(frame.middle)
+                });
+            } else if (frame.stage == 1) {
+                frame.stage = 2;
 
-			T* temporary = source;
-			source = destination;
-			destination = temporary;
+                recursionStack.emplace(StackFrame{
+                    .begin = const_cast<const ITERATOR>(frame.middle),
+                    .end = const_cast<const ITERATOR>(frame.end)
+                });
+            } else {
+                ITERATOR mergeBegin = frame.begin, mergeMiddle = frame.middle, mergeEnd = frame.end;
+                while (mergeBegin != mergeMiddle && mergeMiddle != mergeEnd) {
+                    // Advance until finding an element out of order
+                    mergeBegin = Search::upper_bound(mergeBegin, mergeMiddle, *mergeMiddle);
+                    if (mergeBegin == mergeMiddle)
+                        break;
 
-			width = doubleWidth;
-		}
+                    ITERATOR rightBelonging = Search::lower_bound(mergeMiddle, mergeEnd, *mergeBegin);
+                    rotate(mergeBegin, mergeMiddle, rightBelonging); // Rotate the out-of-order block into place
 
-		if (source != data) {
-			if constexpr (std::is_trivially_copyable_v<T>)
-				std::memcpy(data, source, length * sizeof(T));
-			else
-				std::move(source, source + length, data);
-		}
+                    // Update iterators to reflect the shifted subranges
+                    auto moved = std::distance(mergeMiddle, rightBelonging);
+                    mergeBegin += moved + 1;
+                    mergeMiddle = rightBelonging;
+                }
 
-		delete[] destination;
-	}
-	*/
+                recursionStack.remove();
+            }
+        }
+    }
 
+    /// @details Space Complexity: O(1)
+    /// @details Time Complexity: O(n*log^2(n))
+    template<std::random_access_iterator ITERATOR, typename CONTAINER_POLICY>
+    constexpr void inplace_merge_sort(
+        ITERATOR begin,
+        const size_t count,
+        DSA::Stack<CONTAINER_POLICY, internal::InPlaceMergeSortStackFrame<ITERATOR> > &recursionStack
+    )
+        noexcept (noexcept(inplace_merge_sort(begin, begin + count, recursionStack))) {
+        require(count > 1);
+
+        inplace_merge_sort(begin, begin + count, recursionStack);
+    }
+
+    /// @details Space Complexity: O(n)
+    /// @details Time Complexity: O(n*log(n))
+    template<typename T, typename CONTAINER_POLICY>
+    constexpr void merge_sort(
+        T *const begin,
+        const size_t count,
+        T *const buffer,
+        DSA::Stack<CONTAINER_POLICY, internal::MergeSortStackFrame<T> > &recursionStack
+    )
+        noexcept (std::is_nothrow_move_constructible_v<T>) {
+        using StackFrame = internal::MergeSortStackFrame<T>;
+
+        require(count > 1);
+
+        std::fill_n(buffer, count);
+
+        std::copy_n(begin, count, buffer); // Seed the buffer so base-case leaves are valid
+        recursionStack.emplace(StackFrame{
+            begin, count, buffer, 0, false
+        });
+        while (!recursionStack.is_empty()) {
+            if (StackFrame &frame = recursionStack.top(); frame.stage == 0) {
+                if (frame.count <= 1) {
+                    if (frame.intoBuffer && frame.count == 1)
+                        frame.buffer[0] = std::move(frame.begin[0]);
+
+                    recursionStack.pop();
+                    continue;
+                }
+
+                frame.mid = frame.count >> 1;
+                frame.stage = 1;
+
+                recursionStack.emplace(StackFrame{
+                    frame.begin,
+                    frame.mid,
+                    frame.buffer,
+                    0,
+                    !frame.intoBuffer
+                });
+            } else if (frame.stage == 1) {
+                frame.stage = 2;
+
+                recursionStack.emplace(StackFrame{
+                    frame.begin + frame.mid,
+                    frame.count - frame.mid,
+                    frame.buffer + frame.mid,
+                    0,
+                    !frame.intoBuffer
+                });
+            } else {
+                T *const destination = frame.intoBuffer ? frame.buffer : frame.begin;
+                T *const source = frame.intoBuffer ? frame.begin : frame.buffer;
+
+                size_t i = 0;
+                size_t j = frame.mid;
+                size_t k = 0;
+
+                while (i < frame.mid && j < frame.count) {
+                    if (source[i] <= source[j])
+                        destination[k++] = std::move(source[i++]);
+                    else
+                        destination[k++] = std::move(source[j++]);
+                }
+
+                if (i < frame.mid)
+                    std::move(source + i, source + frame.mid, destination + k);
+                else if (j < frame.count)
+                    std::move(source + j, source + frame.count, destination + k);
+
+                recursionStack.pop();
+            }
+        }
+
+        std::destroy_n(buffer, count);
+    }
+
+    /// @details Space Complexity: O(n)
+    /// @details Time Complexity: O(n*log(n))
+    template<std::random_access_iterator ITERATOR, typename CONTAINER_POLICY>
+    constexpr void merge_sort(
+        ITERATOR begin,
+        ITERATOR end,
+        DSA::Stack<CONTAINER_POLICY, internal::InPlaceMergeSortStackFrame<ITERATOR> > &recursionStack
+    )
+        noexcept (noexcept(std::distance(begin, end))
+            && noexcept(merge_sort(begin, std::distance(begin, end), recursionStack))) {
+        merge_sort(begin, std::distance(begin, end), recursionStack);
+    }
 }

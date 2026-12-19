@@ -2,7 +2,7 @@
 
 #include <concepts>
 
-#include "Vector2.hpp"
+#include "../../CPP-DSA/Structures/Miscellaneous/Vector2.hpp"
 
 /*
 local function best_axis(a_verts: {number}, b_verts: {number}): (number, number, number, number)

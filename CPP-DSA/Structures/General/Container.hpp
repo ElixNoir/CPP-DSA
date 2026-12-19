@@ -96,33 +96,52 @@ namespace DSA {
 			template <ResizeOperation RESIZE_OPERATION = ResizeOperation::UNKNOWN>
 			constexpr void resize_from_capacity(const INDEX newCapacity, const INDEX explicitCapacity)
 				noexcept (concepts::NothrowResizableAllocator<ALLOCATOR> && std::is_nothrow_copy_assignable_v<T>)
-				requires (is_dynamic && !is_offset && std::is_trivially_copyable_v<T> && std::is_copy_assignable_v<T>)
+				requires (is_dynamic && !is_offset)
 			{
+				require(newCapacity > 0);
+				require(explicitCapacity > 0); // use no_move_resize instead
+				require(Base::has_data()); // use no_move_resize instead
+
 				T* const oldData = Base::get_data();
-				if constexpr (concepts::ReallocatableAllocator<ALLOCATOR>)
-					Base::set_data(ALLOCATOR::reallocate(oldData, newCapacity));
+				if constexpr (concepts::ReallocatableStorage<Base>) {
+					if (oldData != nullptr)
+						Base::set_data(ALLOCATOR::reallocate(oldData, newCapacity));
+					else
+						Base::set_data(ALLOCATOR::allocate(newCapacity));
+				}
 				else {
 					T* const newData = ALLOCATOR::allocate(newCapacity);
 
-					if constexpr (RESIZE_OPERATION == ResizeOperation::GROW) {
-						require(explicitCapacity != 0);
-						std::copy_n(oldData, explicitCapacity, newData);
-					}
-					else if constexpr (RESIZE_OPERATION == ResizeOperation::SHRINK) {
-						require(newCapacity != 0);
-						std::copy_n(oldData, newCapacity, newData);
-					}
-					else {
-						if (newCapacity >= explicitCapacity) {
-							require(explicitCapacity != 0);
-							std::copy_n(oldData, explicitCapacity, newData);
-						}
+					if constexpr (std::is_nothrow_move_constructible_v<T>) {
+						if constexpr (RESIZE_OPERATION == ResizeOperation::GROW)
+							std::uninitialized_move_n(oldData, explicitCapacity, newData);
+						else if constexpr (RESIZE_OPERATION == ResizeOperation::SHRINK)
+							std::uninitialized_move_n(oldData, newCapacity, newData);
 						else {
-							require(newCapacity != 0);
-							std::copy_n(oldData, newCapacity, newData);
+							if (newCapacity > explicitCapacity)
+								std::uninitialized_move_n(oldData, explicitCapacity, newData);
+							else if (newCapacity < explicitCapacity)
+								std::uninitialized_move_n(oldData, newCapacity, newData);
+						}
+					} else {
+						try {
+							if constexpr (RESIZE_OPERATION == ResizeOperation::GROW)
+								std::uninitialized_move_n(oldData, explicitCapacity, newData);
+							else if constexpr (RESIZE_OPERATION == ResizeOperation::SHRINK)
+								std::uninitialized_move_n(oldData, newCapacity, newData);
+							else {
+								if (newCapacity > explicitCapacity)
+									std::uninitialized_move_n(oldData, explicitCapacity, newData);
+								else if (newCapacity < explicitCapacity)
+									std::uninitialized_move_n(oldData, newCapacity, newData);
+							}
+						} catch (...) {
+							ALLOCATOR::deallocate(newData);
+							throw;
 						}
 					}
 
+					std::destroy_n(oldData, explicitCapacity);
 					ALLOCATOR::deallocate(oldData);
 					Base::set_data(newData);
 				}

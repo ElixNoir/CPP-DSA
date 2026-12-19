@@ -2,7 +2,13 @@
 
 #include "General/Collection.hpp"
 
+#include <algorithm>
+#include <cstddef>
+#include <iterator>
 #include <memory>
+#include <ostream>
+#include <type_traits>
+#include <utility>
 
 namespace DSA {
 
@@ -65,6 +71,7 @@ namespace DSA {
 					? std::is_nothrow_move_constructible_v<T>
 					: std::is_nothrow_copy_constructible_v<T>))
 		{
+			require(count > 0);
 			require(Base::can_add(count));
 			if constexpr (is_move_iterator_v<ITERATOR>) {
 				T* const address = Base::get_data() + Base::get_size();
@@ -96,26 +103,43 @@ namespace DSA {
 		}
 
 		template <typename... ARGUMENTS>
-		constexpr void emplace_many(ARGUMENTS&&... arguments, const INDEX count)
+		constexpr void emplace_many(const INDEX count, ARGUMENTS&&... arguments)
 			noexcept (std::is_nothrow_constructible_v<T, ARGUMENTS...>)
 		{
+			require(count > 0);
 			require(Base::can_add(count));
+
 			T* const data = Base::get_data();
 			const INDEX size = Base::get_size();
-			for (INDEX index = size; index < count + size; ++index)
-				construct_at<T>(data + index, std::forward<ARGUMENTS>(arguments)...);
-			Base::set_size(size + count);
+			INDEX index = size;
+
+			if constexpr (std::is_nothrow_constructible_v<T, ARGUMENTS...>)
+				Base::fill_construct_range({ std::forward<ARGUMENTS>(arguments)... }, count + size);
+			else {
+				try {
+					Base::fill_construct_range({ std::forward<ARGUMENTS>(arguments)... }, count + size);
+				}
+				catch (...) {
+					std::destroy(data + size, data + index);
+					throw;
+				}
+			}
+
+			Base::set_size(index);
 		}
 
 		constexpr void remove() noexcept {
 			require(Base::can_remove());
-			destroy_at(Base::get_data() + --Base::size);
+			const INDEX size = Base::get_size();
+			destroy_at(Base::get_data() + size - 1);
+			Base::set_size(size - 1);
 		}
 
 		constexpr void remove_many(const INDEX count) noexcept {
+			require(count > 0);
 			require(Base::can_remove(count));
 			T* const address = Base::get_data() + Base::get_size();
-			destroy_range<Direction::Backward>(address - count, address);
+			std::destroy(address - count, address);
 			Base::set_size(Base::get_size() - count);
 		}
 
@@ -139,12 +163,14 @@ namespace DSA {
 
 		[[nodiscard]] constexpr T* peek(const INDEX count) noexcept {
 			require(Base::can_remove(count));
-			return Base::get_data() + Base::get_size() - count;
+			T* const data = Base::get_data();
+			return data == nullptr ? data : data + Base::get_size() - count;
 		}
 
 		[[nodiscard]] constexpr const T* peek(const INDEX count) const noexcept {
 			require(Base::can_remove(count));
-			return Base::get_data() + Base::get_size() - count;
+			const T* const data = Base::get_data();
+			return data == nullptr ? data : data + Base::get_size() - count;
 		}
 
 		[[nodiscard]] constexpr bool can_pop(const INDEX count = 1) const noexcept {
@@ -155,15 +181,18 @@ namespace DSA {
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
 			require(Base::can_remove());
-			T* const address = Base::get_data() + --Base::size;
+			const INDEX size = Base::get_size();
+			T* const address = Base::get_data() + size - 1;
 			T data = std::move(*address);
 			Memory::destroy_at(address);
+			Base::set_size(size - 1);
 			return data;
 		}
 
 		constexpr void pop_many(T* const destination, const INDEX count)
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
+			require(count > 0);
 			require(Base::can_remove(count));
 			T* const address = Base::get_data() + Base::get_size() - count;
 			move_construct_range(destination, destination + count, address);
@@ -196,6 +225,16 @@ namespace DSA {
 
 #pragma endregion
 
+#pragma region Miscellaneous
+
+		constexpr void sort()
+			noexcept (noexcept(std::sort(Base::get_data(), Base::get_data() + Base::get_size()))) {
+			if (Base::get_size() > 1)
+				std::sort(Base::get_data(), Base::get_data() + Base::get_size());
+		}
+
+#pragma endregion
+
 #pragma region Iteration
 
 		/// @brief Pointer-like iterator over elements in the stack.
@@ -205,7 +244,7 @@ namespace DSA {
 
 		#pragma region C++ Iterator Traits
 
-			using iterator_category = std::forward_iterator_tag;
+			using iterator_category = std::bidirectional_iterator_tag;
 			using value_type = T;
 			using difference_type = std::ptrdiff_t;
 			using pointer = T*;
@@ -240,27 +279,33 @@ namespace DSA {
 				return address;
 			}
 
-			constexpr StackIterator<T>& operator++() noexcept {
+			constexpr StackIterator& operator++() noexcept {
 				++address;
 				return *this;
 			}
 
-			constexpr StackIterator<T> operator++(int) noexcept {
-				StackIterator<T> previous = *this;
+			constexpr StackIterator operator++(int) noexcept {
+				StackIterator previous = *this;
 				++*this;
 				return previous;
 			}
 
-			constexpr StackIterator<T>& operator--() noexcept {
+			constexpr StackIterator& operator--() noexcept {
 				--address;
 				return *this;
 			}
 
-			constexpr bool operator==(const StackIterator<T>& other) const noexcept {
+			constexpr StackIterator operator--(int) noexcept {
+				StackIterator previous = *this;
+				--*this;
+				return previous;
+			}
+
+			constexpr bool operator==(const StackIterator& other) const noexcept {
 				return address == other.address;
 			}
 
-			constexpr bool operator!=(const StackIterator<T>& other) const noexcept {
+			constexpr bool operator!=(const StackIterator& other) const noexcept {
 				return address != other.address;
 			}
 
@@ -285,14 +330,29 @@ namespace DSA {
 		}
 
 		constexpr StackIterator<T> iterator_at(const INDEX index) noexcept {
+			require(index < Base::get_size());
 			return StackIterator<T>(Base::get_data() + index);
 		}
 
 		constexpr StackIterator<const T> iterator_at(const INDEX index) const noexcept {
+			require(index < Base::get_size());
 			return StackIterator<const T>(Base::get_data() + index);
 		}
 
 #pragma endregion
+
+#pragma region Operators
+
+		friend std::ostream& operator<<(std::ostream& ostream, const Stack& t) {
+			for (auto& value : t)
+				ostream << value << '\n';
+
+			return ostream;
+		}
+
+#pragma endregion
+
+#pragma region Testing
 
 		[[nodiscard]] static bool run_tests()
 			requires requires { T{ 1 }; { T{ 1 } == T{ 1 } } -> std::convertible_to<bool>; }
@@ -339,15 +399,6 @@ namespace DSA {
 					return false;
 			}
 			return true;
-		}
-
-#pragma region Operators
-
-		friend std::ostream& operator<<(std::ostream& ostream, const Stack& t) {
-			for (auto& value : t)
-				ostream << value << '\n';
-
-			return ostream;
 		}
 
 #pragma endregion

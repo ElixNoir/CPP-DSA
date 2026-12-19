@@ -480,12 +480,13 @@ namespace Algorithms::Memory {
 	template <typename T, typename SOURCE>
 		requires std::same_as<T, std::remove_cvref_t<SOURCE>>
 	constexpr void move_construct_at(T* const destination, SOURCE&& source)
-	noexcept (std::is_nothrow_move_constructible_v<T> || std::is_trivially_copyable_v<T>) {
+		noexcept (std::is_nothrow_constructible_v<T, std::remove_reference_t<SOURCE>&&>
+			|| std::is_trivially_copyable_v<T>) {
 		if constexpr (std::is_trivially_copyable_v<T>)
 			std::copy_n(reinterpret_cast<const std::byte*>(std::addressof(source)), sizeof(T), reinterpret_cast<std::byte*>(destination));
 		else {
 			ASSERT_MOVE_CONSTRUCTIBLE(T);
-			construct_at(destination, std::forward<SOURCE>(source));
+			construct_at(destination, std::move(source));
 		}
 	}
 
@@ -531,28 +532,25 @@ namespace Algorithms::Memory {
 						++initial;
 				}
 
-				if constexpr (!DESTROY_ON_THROW || std::is_nothrow_move_constructible_v<T>) {
+				auto construct = [&] {
 					while (begin != end) {
 						DESTINATION_ITERATOR destination;
 						if constexpr (DESTINATION_LEFT_INCLUSIVE)
-							destination = begin++;
+							destination = begin;
 						else
 							destination = ++begin;
 
 						move_construct_at(std::addressof(*destination), *(sourceBegin++));
+						if constexpr (DESTINATION_LEFT_INCLUSIVE)
+							++begin;
 					}
-				}
+				};
+
+				if constexpr (!DESTROY_ON_THROW || std::is_nothrow_move_constructible_v<T>)
+					construct();
 				else {
 					try {
-						while (begin != end) {
-							DESTINATION_ITERATOR destination;
-							if constexpr (DESTINATION_LEFT_INCLUSIVE)
-								destination = begin++;
-							else
-								destination = ++begin;
-
-							move_construct_at(std::addressof(*destination), *(sourceBegin++));
-						}
+						construct();
 					}
 					catch (...) {
 						destroy_range<Direction::Forward>(initial, begin);

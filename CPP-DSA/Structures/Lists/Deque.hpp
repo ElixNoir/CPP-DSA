@@ -1,10 +1,12 @@
 #pragma once
 
-#include "../../Algorithms/Math/Aggregation.hpp"
-#include "../General/Collection.hpp"
-#include "../../Algorithms/Math/Math.hpp"
+#include "Algorithms/Math/Aggregation.hpp"
+#include "General/Collection.hpp"
+#include "Algorithms/Math/Math.hpp"
 
 #include <memory>
+#include <type_traits>
+#include <utility>
 
 namespace DSA {
 
@@ -41,6 +43,11 @@ namespace DSA {
 
 #pragma region Methods
 
+		[[nodiscard]] constexpr INDEX advance_index(const INDEX index, const INDEX count, const INDEX capacity) const noexcept {
+			const INDEX distance_to_end = capacity - index;
+			return count < distance_to_end ? index + count : count - distance_to_end;
+		}
+
 		template <ResizeOperation RESIZE_OPERATION>
 			requires (RESIZE_OPERATION != ResizeOperation::UNKNOWN)
 		constexpr void helper_resize(const INDEX newCapacity)
@@ -73,38 +80,55 @@ namespace DSA {
 
 			const INDEX firstChunk = Aggregation::minimum(targetSize, capacity - front);
 			if constexpr (std::is_nothrow_move_constructible_v<T>) {
-				reconstruct_range<Direction::Forward, true, false>(newData, newData + firstChunk, oldData + front);
-				if (targetSize - firstChunk != 0)
-					reconstruct_range<Direction::Forward, true, false>(newData + firstChunk, newData + targetSize, oldData);
-			}
-			else {
-				try {
-					move_construct_range<Direction::Forward, true, false>(newData, newData + firstChunk, oldData + front);
-				}
-				catch (...) {
-					ALLOCATOR::deallocate(newData);
-					throw;
+				if (targetSize != 0) {
+					reconstruct_range<Direction::Forward, true, true>(newData, newData + firstChunk, oldData + front);
+					if (targetSize - firstChunk != 0)
+						reconstruct_range<Direction::Forward, true, true>(newData + firstChunk, newData + targetSize, oldData);
 				}
 
-				if (targetSize - firstChunk != 0) {
+				if constexpr (!std::is_trivially_destructible_v<T>) {
+					if (targetSize < size) {
+						const INDEX removedCount = size - targetSize;
+						const INDEX removedStart = advance_index(front, targetSize, capacity);
+						const INDEX removedFirstChunk = Aggregation::minimum(removedCount, capacity - removedStart);
+						destroy_range(oldData + removedStart, oldData + removedStart + removedFirstChunk);
+						if (removedCount - removedFirstChunk != 0)
+							destroy_range(oldData, oldData + removedCount - removedFirstChunk);
+					}
+				}
+			}
+			else {
+				if (targetSize != 0) {
 					try {
-						move_construct_range<Direction::Forward, true, false>(newData + firstChunk, newData + targetSize, oldData);
+						move_construct_range<Direction::Forward, true, true>(newData, newData + firstChunk, oldData + front);
 					}
 					catch (...) {
-						destroy_range(newData, newData + firstChunk);
 						ALLOCATOR::deallocate(newData);
 						throw;
+					}
+
+					if (targetSize - firstChunk != 0) {
+						try {
+							move_construct_range<Direction::Forward, true, true>(newData + firstChunk, newData + targetSize, oldData);
+						}
+						catch (...) {
+							destroy_range(newData, newData + firstChunk);
+							ALLOCATOR::deallocate(newData);
+							throw;
+						}
 					}
 				}
 
 				if constexpr (!std::is_trivially_destructible_v<T>) {
-					const INDEX oldFirstChunk = Aggregation::minimum(size, capacity - front);
-					const INDEX oldSecondChunk = size - oldFirstChunk;
+					if (size != 0) {
+						const INDEX oldFirstChunk = Aggregation::minimum(size, capacity - front);
+						const INDEX oldSecondChunk = size - oldFirstChunk;
 
-					if (oldSecondChunk != 0)
-						destroy_range<Direction::Backward>(oldData, oldData + oldSecondChunk);
+						if (oldSecondChunk != 0)
+							destroy_range<Direction::Backward>(oldData, oldData + oldSecondChunk);
 
-					destroy_range<Direction::Backward>(oldData + front, oldData + front + oldFirstChunk);
+						destroy_range<Direction::Backward>(oldData + front, oldData + front + oldFirstChunk);
+					}
 				}
 			}
 
@@ -136,25 +160,8 @@ namespace DSA {
 		constexpr ~Deque() noexcept
 			requires concepts::HasCapacity<Base>
 		{
-			destroy();
-		}
-
-		constexpr void destroy() noexcept {
-			if constexpr (!std::is_trivially_destructible_v<T>) {
-				const INDEX size = Base::get_size();
-				if (size == 0)
-					return;
-
-				const INDEX capacity = Base::get_capacity();
-				T* const data = Base::get_data();
-				const INDEX end = (front + size) % capacity;
-				if (end > front)
-					destroy_range(data + front, data + end);
-				else {
-					destroy_range(data + front, data + capacity);
-					destroy_range(data, data + end);
-				}
-			}
+			if (Base::get_size() > 0)
+				empty();
 		}
 
 #pragma endregion
@@ -169,6 +176,16 @@ namespace DSA {
 
 		[[nodiscard]] constexpr INDEX get_front() const noexcept {
 			return front;
+		}
+
+		[[nodiscard]] constexpr T& operator[](const INDEX index) noexcept {
+			require(index < Base::get_size());
+			return Base::get(advance_index(front, index, Base::get_capacity()));
+		}
+
+		[[nodiscard]] constexpr const T& operator[](const INDEX index) const noexcept {
+			require(index < Base::get_size());
+			return Base::get(advance_index(front, index, Base::get_capacity()));
 		}
 
 #pragma endregion
@@ -226,7 +243,9 @@ namespace DSA {
 		}
 
 		constexpr void remove_back_many(const INDEX count) noexcept {
+			require(count > 0);
 			require(Base::can_remove(count));
+
 			const INDEX capacity = Base::get_capacity();
 			const INDEX newBack = back >= count ? back - count : capacity - (count - back);
 
@@ -251,9 +270,11 @@ namespace DSA {
 		}
 
 		constexpr void remove_front_many(const INDEX count) noexcept {
+			require(count > 0);
 			require(Base::can_remove(count));
+
 			const INDEX capacity = Base::get_capacity();
-			const INDEX newFront = (front + count) % capacity;
+			const INDEX newFront = advance_index(front, count, capacity);
 
 			T* const data = Base::get_data();
 			if (newFront > front)
@@ -280,11 +301,12 @@ namespace DSA {
 		{
 			require(can_dequeue());
 			const INDEX capacity = Base::get_capacity();
-			back = (back == 0) ? capacity - 1 : back - 1;
-			T* const address = Base::get_data() + back;
-			--Base::size;
+			const INDEX newBack = (back == 0) ? capacity - 1 : back - 1;
+			T* const address = Base::get_data() + newBack;
 			T data = std::move(*address);
 			destroy_at(address);
+			back = newBack;
+			Base::set_size(Base::get_size() - 1);
 			return data;
 		}
 
@@ -292,20 +314,35 @@ namespace DSA {
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
 			require(can_dequeue(count));
+			if (count == 0)
+				return;
 			const INDEX capacity = Base::get_capacity();
 			const INDEX newBack = back >= count ? back - count : capacity - (count - back);
 
 			T* const data = Base::get_data();
-			INDEX sourceIndex = newBack;
-			for (INDEX index = 0; index < count; ++index) {
-				move_construct_at(destination + index, data[sourceIndex]);
-				destroy_at(data + sourceIndex);
-				if (++sourceIndex == capacity)
-					sourceIndex = 0;
+			const INDEX distanceToEnd = static_cast<INDEX>(capacity - newBack);
+			const INDEX firstChunk = count < distanceToEnd ? count : distanceToEnd;
+			const INDEX secondChunk = count - firstChunk;
+			move_construct_range(destination, destination + firstChunk, data + newBack);
+			if constexpr (std::is_nothrow_move_constructible_v<T>) {
+				if (secondChunk != 0)
+					move_construct_range(destination + firstChunk, destination + count, data);
+			} else {
+				try {
+					if (secondChunk != 0)
+						move_construct_range(destination + firstChunk, destination + count, data);
+				}
+				catch (...) {
+					destroy_range(destination, destination + firstChunk);
+					throw;
+				}
 			}
 
+			destroy_range(data + newBack, data + newBack + firstChunk);
+			if (secondChunk != 0)
+				destroy_range(data, data + secondChunk);
 			back = newBack;
-			Base::size -= count;
+			Base::set_size(Base::get_size() - count);
 		}
 
 		[[nodiscard]] constexpr T dequeue_front()
@@ -314,10 +351,10 @@ namespace DSA {
 			require(can_dequeue());
 			const INDEX capacity = Base::get_capacity();
 			T* const address = Base::get_data() + front;
-			front = (front + 1 == capacity) ? 0 : front + 1;
-			--Base::size;
 			T data = std::move(*address);
 			destroy_at(address);
+			front = (front + 1 == capacity) ? 0 : front + 1;
+			Base::set_size(Base::get_size() - 1);
 			return data;
 		}
 
@@ -325,19 +362,34 @@ namespace DSA {
 			noexcept (std::is_nothrow_move_constructible_v<T>)
 		{
 			require(can_dequeue(count));
+			if (count == 0)
+				return;
 			const INDEX capacity = Base::get_capacity();
 
 			T* const data = Base::get_data();
-			INDEX sourceIndex = front;
-			for (INDEX index = 0; index < count; ++index) {
-				move_construct_at(destination + index, data[sourceIndex]);
-				destroy_at(data + sourceIndex);
-				if (++sourceIndex == capacity)
-					sourceIndex = 0;
+			const INDEX distanceToEnd = static_cast<INDEX>(capacity - front);
+			const INDEX firstChunk = count < distanceToEnd ? count : distanceToEnd;
+			const INDEX secondChunk = count - firstChunk;
+			move_construct_range(destination, destination + firstChunk, data + front);
+			if constexpr (std::is_nothrow_move_constructible_v<T>) {
+				if (secondChunk != 0)
+					move_construct_range(destination + firstChunk, destination + count, data);
+			} else {
+				try {
+					if (secondChunk != 0)
+						move_construct_range(destination + firstChunk, destination + count, data);
+				}
+				catch (...) {
+					destroy_range(destination, destination + firstChunk);
+					throw;
+				}
 			}
 
-			front = sourceIndex;
-			Base::size -= count;
+			destroy_range(data + front, data + front + firstChunk);
+			if (secondChunk != 0)
+				destroy_range(data, data + secondChunk);
+			front = advance_index(front, count, capacity);
+			Base::set_size(Base::get_size() - count);
 		}
 
 		[[nodiscard]] constexpr bool can_enqueue(const INDEX count = 1) const noexcept {
@@ -407,10 +459,20 @@ namespace DSA {
 		}
 
 		constexpr void empty() noexcept {
-			destroy();
+			if constexpr (!std::is_trivially_destructible_v<T>) {
+				const INDEX capacity = Base::get_capacity();
+				T* const data = Base::get_data();
+				const INDEX end = advance_index(front, Base::get_size(), capacity);
+				if (end > front)
+					destroy_range(data + front, data + end);
+				else {
+					destroy_range(data + front, data + capacity);
+					destroy_range(data, data + end);
+				}
+			}
 			Base::set_size(0);
-			back = 0;
 			front = 0;
+			back = 0;
 		}
 
 		constexpr void expand(const float ratio = 1.5)

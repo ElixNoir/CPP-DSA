@@ -99,10 +99,14 @@ namespace DSA {
         constexpr void resize_from_size(const INDEX newCapacity, const INDEX explicitSize)
             noexcept (concepts::NothrowResizableStorage<Base> && std::is_nothrow_move_constructible_v<T>)
             requires (is_dynamic && !is_offset) {
+            require(newCapacity > 0);
+
+            const INDEX targetSize = get_target_size<RESIZE_OPERATION>(newCapacity);
+
             if constexpr (std::is_trivially_copyable_v<T>) {
                 Base::template resize_from_capacity<RESIZE_OPERATION>(newCapacity, explicitSize);
                 if constexpr (RESIZE_OPERATION == ResizeOperation::SHRINK)
-                    set_size(newCapacity);
+                    set_size(targetSize);
                 return;
             }
 
@@ -110,27 +114,33 @@ namespace DSA {
             T *const oldData = Base::get_data();
 
             if constexpr (std::is_nothrow_move_constructible_v<T>) {
-                if constexpr (RESIZE_OPERATION == ResizeOperation::GROW)
-                    reconstruct_range(newData, newData + explicitSize, oldData);
-                else {
-                    reconstruct_range(newData, newData + newCapacity, oldData);
-                    destroy_range<Direction::Backward>(oldData, oldData + explicitSize);
-                    set_size(newCapacity);
+                if constexpr (RESIZE_OPERATION == ResizeOperation::GROW) {
+                    if (explicitSize != 0)
+                        reconstruct_range(newData, newData + explicitSize, oldData);
+                } else {
+                    if (targetSize != 0) // attempting to shrink when get_size() is 0 TODO?
+                        reconstruct_range(newData, newData + targetSize, oldData);
+                    if (targetSize < explicitSize)
+                        destroy_range<Direction::Backward>(oldData + targetSize, oldData + explicitSize);
+                    set_size(targetSize);
                 }
             } else {
                 try {
-                    if constexpr (RESIZE_OPERATION == ResizeOperation::GROW)
-                        move_construct_range(newData, newData + explicitSize, oldData);
-                    else
-                        move_construct_range(newData, newData + newCapacity, oldData);
+                    if constexpr (RESIZE_OPERATION == ResizeOperation::GROW) {
+                        if (explicitSize != 0)
+                            move_construct_range(newData, newData + explicitSize, oldData);
+                    } else
+                        if (targetSize != 0)
+                            move_construct_range(newData, newData + targetSize, oldData);
                 } catch (...) {
                     ALLOCATOR::deallocate(newData);
                     throw;
                 }
 
-                destroy_range<Direction::Backward>(oldData, oldData + explicitSize);
+                if (explicitSize != 0)
+                    destroy_range<Direction::Backward>(oldData, oldData + explicitSize);
                 if constexpr (RESIZE_OPERATION == ResizeOperation::SHRINK)
-                    set_size(newCapacity);
+                    set_size(targetSize);
             }
 
             ALLOCATOR::deallocate(oldData);
@@ -193,13 +203,8 @@ namespace DSA {
         constexpr ~Collection() noexcept
             requires (!is_sparse) {
             if constexpr (!std::is_trivially_destructible_v<T>)
-                destroy();
-        }
-
-        constexpr void destroy() noexcept
-            requires (!is_offset && !is_sparse) {
-            const T *data = Base::get_data();
-            destroy_range<Direction::Backward>(data, data + get_size());
+                if (get_size() > 0)
+                    empty();
         }
 
 #pragma endregion
@@ -271,7 +276,9 @@ namespace DSA {
 
         constexpr void empty() noexcept
             requires (!is_offset && !is_sparse) {
-            destroy();
+            require(get_size() > 0);
+            const T *data = Base::get_data();
+            destroy_range<Direction::Backward>(data, data + get_size());
             set_size(0);
         }
 
@@ -365,10 +372,14 @@ namespace DSA {
             size = newSize;
         }
 
+#pragma endregion
+
+#pragma region Testing
+
         [[nodiscard]] static bool run_tests()
             requires (is_dynamic && !is_offset && !is_sparse
-                      && std::is_nothrow_destructible_v<T>
-                      && requires { T{1}; { T{1} == T{1} } -> std::convertible_to<bool>; }) {
+                && std::is_nothrow_destructible_v<T>
+                && requires { T{1}; { T{1} == T{1} } -> std::convertible_to<bool>; }) {
             Collection collection(8, T{1});
             collection.set_size(8);
             if (collection.get_size() != 8 || !collection.is_full() || collection.can_add()

@@ -36,8 +36,8 @@ namespace DSA {
 
 #pragma region Definitions
 
+        using Bounds = std::conditional_t<DIMENSIONS == 2, Bounds2<SCALAR>, Bounds3<SCALAR>>;
         using Vector = std::conditional_t<DIMENSIONS == 2, Vector2<SCALAR>, Vector3<SCALAR>>;
-        using Box = std::conditional_t<DIMENSIONS == 2, Bounds2<SCALAR>, Bounds3<SCALAR>>;
         using NodeIndex = uint32_t;
         using EntryHandle = uint64_t; // Packed: (node_idx << 32) | slot_idx
         constexpr static size_t Dim = DIMENSIONS;
@@ -46,7 +46,7 @@ namespace DSA {
 
         struct Entry {
 
-            Box box{};
+            Bounds box{};
             NodeIndex child = kNullNode;
             std::optional<PAYLOAD> payload;
             EntryHandle* back_ref = nullptr; // Optional pointer to keep external handle updated on splits/moves
@@ -55,7 +55,7 @@ namespace DSA {
 
         struct Node {
 
-            Box bounds = empty_box();
+            Bounds bounds = empty_box();
             NodeIndex parent = kNullNode;
             uint16_t count = 0;
             bool is_leaf = true;
@@ -79,8 +79,8 @@ namespace DSA {
 
 #pragma region Methods
 
-        [[nodiscard]] constexpr static Box empty_box() noexcept {
-            return Box{ .minimums = Vector::maximum(), .maximums = Vector::minimum() };
+        [[nodiscard]] constexpr static Bounds empty_box() noexcept {
+            return Bounds{ .minimums = Vector::maximum(), .maximums = Vector::minimum() };
         }
 
         [[nodiscard]] constexpr static SCALAR component(const Vector& vector, const size_t index) noexcept {
@@ -93,29 +93,29 @@ namespace DSA {
             return SCALAR(0);
         }
 
-        [[nodiscard]] constexpr static Box fattened(const Box& box, const SCALAR margin) noexcept {
+        [[nodiscard]] constexpr static Bounds fattened(const Bounds& box, const SCALAR margin) noexcept {
             const Vector extents = Vector::from_scalar(margin);
-            return box.expanded_by(Box{ .minimums = extents, .maximums = extents });
+            return box.expanded_by(Bounds{ .minimums = extents, .maximums = extents });
         }
 
-        [[nodiscard]] constexpr static Box expanded_by_extents(const Box& box, const Vector& extents) noexcept {
-            return box.expanded_by(Box{ .minimums = extents, .maximums = extents });
+        [[nodiscard]] constexpr static Bounds expanded_by_extents(const Bounds& box, const Vector& extents) noexcept {
+            return box.expanded_by(Bounds{ .minimums = extents, .maximums = extents });
         }
 
-        [[nodiscard]] constexpr static bool contains_box(const Box& outer, const Box& inner) noexcept {
+        [[nodiscard]] constexpr static bool contains_box(const Bounds& outer, const Bounds& inner) noexcept {
             return outer.contains(inner.minimums) && outer.contains(inner.maximums);
         }
 
-        [[nodiscard]] constexpr static SCALAR measure(const Box& box) noexcept {
+        [[nodiscard]] constexpr static SCALAR measure(const Bounds& box) noexcept {
             if constexpr (DIMENSIONS == 2)
                 return box.area();
             else
                 return box.volume();
         }
 
-        [[nodiscard]] constexpr static Box expanded_along_motion(const Box& box, const Vector& displacement) noexcept {
+        [[nodiscard]] constexpr static Bounds expanded_along_motion(const Bounds& box, const Vector& displacement) noexcept {
             const Vector zero = Vector::zero();
-            return Box{
+            return Bounds{
                 .minimums = box.minimums + displacement.minimum_between(zero),
                 .maximums = box.maximums + displacement.maximum_between(zero)
             };
@@ -199,7 +199,7 @@ namespace DSA {
             const Vector& origin,
             const Vector& direction,
             const SCALAR max_t,
-            const Box& box
+            const Bounds& box
         ) noexcept {
             if (max_t < SCALAR(0))
                 return false;
@@ -233,7 +233,7 @@ namespace DSA {
 
         template <size_t NumPlanes>
         constexpr static bool overlaps_planes(
-            const Box& box,
+            const Bounds& box,
             const std::array<std::array<SCALAR, Dim + 1>, NumPlanes>& planes
         ) noexcept {
             for (const auto& p : planes) {
@@ -274,22 +274,22 @@ namespace DSA {
                 nodes[e.child].parent = nodeIndex;
         }
 
-        [[nodiscard]] constexpr Box compute_bounds(const Node& node) const noexcept {
-            Box bounds = empty_box();
+        [[nodiscard]] constexpr Bounds compute_bounds(const Node& node) const noexcept {
+            Bounds bounds = empty_box();
             for (uint16_t index = 0; index < node.count; ++index)
                 bounds = bounds.merged_with(node.entries[index].box);
             return bounds;
         }
         
         // Choose subtree with minimum bounding-measure enlargement.
-        [[nodiscard]] constexpr NodeIndex choose_leaf(NodeIndex nodeIndex, const Box& target) const noexcept {
+        [[nodiscard]] constexpr NodeIndex choose_leaf(NodeIndex nodeIndex, const Bounds& target) const noexcept {
             while (!nodes[nodeIndex].is_leaf) {
                 const Node& node = nodes[nodeIndex];
                 SCALAR bestEnlargement = std::numeric_limits<SCALAR>::max();
                 SCALAR bestMeasure = std::numeric_limits<SCALAR>::max();
                 NodeIndex bestChild = node.entries[0].child;
                 for (uint16_t index = 0; index < node.count; ++index) {
-                    const Box& entryBox = node.entries[index].box;
+                    const Bounds& entryBox = node.entries[index].box;
                     const SCALAR oldMeasure = measure(entryBox);
                     const SCALAR enlargement = entryBox.enlargement(target);
                     if (enlargement < bestEnlargement ||
@@ -341,7 +341,7 @@ namespace DSA {
             SCALAR worst_waste = std::numeric_limits<SCALAR>::lowest();
             for (uint16_t index = 0; index < total; ++index) {
                 for (uint16_t j = index + 1; j < total; ++j) {
-                    const Box combined = all[index].box.merged_with(all[j].box);
+                    const Bounds combined = all[index].box.merged_with(all[j].box);
                     const SCALAR waste = measure(combined) - measure(all[index].box) - measure(all[j].box);
                     if (waste > worst_waste) {
                         worst_waste = waste;
@@ -355,14 +355,14 @@ namespace DSA {
             assigned[seed2] = true;
             node.count = 0;
             sibling.count = 0;
-            auto add_to = [&](NodeIndex target_idx, uint16_t entry_i, Box& group_box) {
+            auto add_to = [&](NodeIndex target_idx, uint16_t entry_i, Bounds& group_box) {
                 Node& target = nodes[target_idx];
                 const uint16_t slot = target.count++;
                 group_box = (slot == 0) ? all[entry_i].box : group_box.merged_with(all[entry_i].box);
                 target.entries[slot] = std::move(all[entry_i]);
                 update_entry_handle(target_idx, slot);
             };
-            Box box1{}, box2{};
+            Bounds box1{}, box2{};
             add_to(node_idx, seed1, box1);
             add_to(sibling_idx, seed2, box2);
             uint16_t remaining = total - 2;
@@ -539,8 +539,8 @@ namespace DSA {
 #pragma region Insert, Remove, & Update
 
         /// @brief Inserts an item; if `external_handle` is provided, it stays automatically synchronized across node splits and removals.
-        [[nodiscard]] EntryHandle insert(const Box& tight_box, PAYLOAD payload, EntryHandle* external_handle = nullptr) {
-            const Box fat_box = (fat_margin > SCALAR(0)) ? fattened(tight_box, fat_margin) : tight_box;
+        [[nodiscard]] EntryHandle insert(const Bounds& tight_box, PAYLOAD payload, EntryHandle* external_handle = nullptr) {
+            const Bounds fat_box = (fat_margin > SCALAR(0)) ? fattened(tight_box, fat_margin) : tight_box;
             NodeIndex leaf = choose_leaf(root, fat_box);
 
             Entry entry{};
@@ -597,7 +597,7 @@ namespace DSA {
         }
 
         /// @brief Hot method: Updates an object's AABB. Returns true if tree structure changed, false if the object stayed inside its fat AABB (zero tree mutation!).
-        constexpr bool update(EntryHandle& handle, const Box& new_tight_box, const Vector& displacement = {})
+        constexpr bool update(EntryHandle& handle, const Bounds& new_tight_box, const Vector& displacement = {})
         {
             if (handle == kNullHandle)
                 return false;
@@ -617,7 +617,7 @@ namespace DSA {
             remove(handle);
 
             // Predict motion by expanding fat AABB along velocity/displacement vector
-            Box fat_box = fat_margin > SCALAR(0) ? fattened(new_tight_box, fat_margin) : new_tight_box;
+            Bounds fat_box = fat_margin > SCALAR(0) ? fattened(new_tight_box, fat_margin) : new_tight_box;
             fat_box = expanded_along_motion(fat_box, displacement * SCALAR(2));
 
             // Insert with pre-fattened box (temporarily bypass double-fattening)
@@ -639,7 +639,7 @@ namespace DSA {
 
         // 1. Broadphase AABB Overlap Query
         template <typename Callback>
-        constexpr void query_aabb(const Box& queryBox, Callback&& onHit) const {
+        constexpr void query_aabb(const Bounds& queryBox, Callback&& onHit) const {
             require(size != 0);
             
             Stack<CONTAINER_POLICY, NodeIndex> stack;
@@ -655,7 +655,7 @@ namespace DSA {
                 if (node.is_leaf) {
                     for (uint16_t index = 0; index < node.count; ++index) {
                         if (node.entries[index].box.overlaps(queryBox)) {
-                            if constexpr (std::is_same_v<std::invoke_result_t<Callback&, const PAYLOAD&, const Box&>, bool>) {
+                            if constexpr (std::is_same_v<std::invoke_result_t<Callback&, const PAYLOAD&, const Bounds&>, bool>) {
                                 if (!onHit(*node.entries[index].payload, node.entries[index].box))
                                     return;
                             } else
@@ -747,7 +747,7 @@ namespace DSA {
         /// @brief Swept AABB / Shapecast (Minkowski sum expansion of tree boxes by half_extents)
         /// @details Runtime requirements: size != 0
         template <typename CALLBACK>
-        constexpr void sweep_aabb(const Box& movingBox, const Vector& displacement, CALLBACK&& onHit) const {
+        constexpr void sweep_aabb(const Bounds& movingBox, const Vector& displacement, CALLBACK&& onHit) const {
             require(size != 0);
 
             const Vector origin = movingBox.center();
@@ -760,12 +760,12 @@ namespace DSA {
             stack.push(root);
             while (!stack.is_empty()) {
                 const Node& node = nodes[stack.pop()];
-                if (const Box expanded = expanded_by_extents(node.bounds, half_extents);
+                if (const Bounds expanded = expanded_by_extents(node.bounds, half_extents);
                     !intersect_ray_aabb(origin, displacement, max_t, expanded))
                     continue;
                 if (node.is_leaf) {
                     for (uint16_t index = 0; index < node.count; ++index) {
-                        if (const Box leaf_expanded = expanded_by_extents(node.entries[index].box, half_extents);
+                        if (const Bounds leaf_expanded = expanded_by_extents(node.entries[index].box, half_extents);
                             intersect_ray_aabb(origin, displacement, max_t, leaf_expanded)) {
                             max_t = onHit(*node.entries[index].payload, max_t);
                             if (max_t <= SCALAR(0))
@@ -843,7 +843,7 @@ namespace DSA {
             RTree tree(16, SCALAR(0.05));
             const auto make_box = [](const SCALAR minimum_x, const SCALAR minimum_y,
                 const SCALAR maximum_x, const SCALAR maximum_y) {
-                return Box{
+                return Bounds{
                     .minimums = Vector{ .x = minimum_x, .y = minimum_y },
                     .maximums = Vector{ .x = maximum_x, .y = maximum_y }
                 };
@@ -851,8 +851,8 @@ namespace DSA {
 
             EntryHandle firstHandle = kNullHandle;
             EntryHandle secondHandle = kNullHandle;
-            const Box firstBox = make_box(0, 0, 1, 1);
-            const Box secondBox = make_box(2, 0, 3, 1);
+            const Bounds firstBox = make_box(0, 0, 1, 1);
+            const Bounds secondBox = make_box(2, 0, 3, 1);
             const EntryHandle insertedFirst = tree.insert(firstBox, PAYLOAD{ 1 }, &firstHandle);
             const EntryHandle insertedSecond = tree.insert(secondBox, PAYLOAD{ 2 }, &secondHandle);
             if (tree.get_size() != 2 || insertedFirst != firstHandle || insertedSecond != secondHandle
@@ -860,7 +860,7 @@ namespace DSA {
                 return false;
 
             size_t overlapCount = 0;
-            tree.query_aabb(firstBox, [&overlapCount](const PAYLOAD&, const Box&) { ++overlapCount; });
+            tree.query_aabb(firstBox, [&overlapCount](const PAYLOAD&, const Bounds&) { ++overlapCount; });
             if (overlapCount != 1)
                 return false;
 

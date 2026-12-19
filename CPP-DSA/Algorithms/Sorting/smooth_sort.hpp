@@ -82,7 +82,7 @@ namespace Algorithms {
             q |= 1;
         }
 
-        for (int root = count - 1; root >= 0; root--) {
+        for (int root = count - 1; root >= 0; --root) {
             if (p == 1) {
                 q >>= 1;
                 ++p;

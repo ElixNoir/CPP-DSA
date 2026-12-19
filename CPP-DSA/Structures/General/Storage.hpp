@@ -104,7 +104,7 @@ namespace DSA {
 		}
 
 		[[nodiscard]] constexpr const std::byte* get_raw_data() const noexcept {
-			return static_cast<DERIVED*>(this)->data;
+			return static_cast<const DERIVED*>(this)->data;
 		}
 
 		[[nodiscard]] constexpr T& get(const INDEX index) noexcept {
@@ -189,6 +189,20 @@ namespace DSA {
 		constexpr void move_construct_range(INPUT_ITERATOR begin, INPUT_ITERATOR end)
 			noexcept (noexcept(std::uninitialized_move(begin, end, get_data()))) {
 			std::uninitialized_move(begin, end, get_data());
+		}
+
+		template <std::input_iterator INPUT_ITERATOR>
+		constexpr void reconstruct_range(INPUT_ITERATOR begin, INPUT_ITERATOR end)
+			noexcept (noexcept(std::uninitialized_move(begin, end, get_data()))) {
+			std::uninitialized_move(begin, end, get_data());
+			std::destroy(begin, end);
+		}
+
+		template <std::input_iterator INPUT_ITERATOR>
+		constexpr void reconstruct_range(INPUT_ITERATOR begin, const INDEX count)
+			noexcept (noexcept(std::uninitialized_move_n(begin, count, get_data()))) {
+			std::uninitialized_move_n(begin, count, get_data());
+			std::destroy_n(begin, count);
 		}
 
 		constexpr void fill_assign(const T &value, const INDEX count)
@@ -300,6 +314,8 @@ namespace DSA {
 			constexpr static bool is_dynamic = HeapStoragePolicy::is_dynamic;
 			constexpr static INDEX invalid_index = HeapStoragePolicy::invalid_index;
 			constexpr static INDEX maximum_capacity = HeapStoragePolicy::maximum_capacity;
+
+			friend struct StorageOperations<STRUCTURE, T_, INDEX>;
 
 #pragma endregion
 
@@ -441,6 +457,8 @@ namespace DSA {
 			constexpr static bool is_dynamic = InlineStoragePolicy::is_dynamic;
 			constexpr static INDEX invalid_index = InlineStoragePolicy::invalid_index;
 			constexpr static INDEX maximum_capacity = InlineStoragePolicy::maximum_capacity;
+
+			friend struct StorageOperations<STRUCTURE, T_, INDEX>;
 
 #pragma endregion
 
